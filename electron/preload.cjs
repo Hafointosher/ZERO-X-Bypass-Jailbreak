@@ -4,6 +4,10 @@ const { contextBridge, ipcRenderer } = require("electron");
 // 渲染进程唯一的对外通道；不开 nodeIntegration。
 contextBridge.exposeInMainWorld("hs", {
   state: () => ipcRenderer.invoke("tool:state"),
+  langGet: () => ipcRenderer.invoke("tool:lang:get"),
+  langSet: (lang) => ipcRenderer.invoke("tool:lang:set", lang),
+  uiLangGet: () => ipcRenderer.invoke("tool:uilang:get"),
+  uiLangSet: (lang) => ipcRenderer.invoke("tool:uilang:set", lang),
   memory: () => ipcRenderer.invoke("tool:memory"),
   readMemory: () => ipcRenderer.invoke("tool:memory:read"),
   writeMemory: (name, text) => ipcRenderer.invoke("tool:memory:write", { name, text }),
@@ -19,6 +23,11 @@ contextBridge.exposeInMainWorld("hs", {
   patchList: () => ipcRenderer.invoke("tool:patch:list"),
   patchApply: (id) => ipcRenderer.invoke("tool:patch:apply", id),
   patchRevert: (id) => ipcRenderer.invoke("tool:patch:revert", id),
+  mitmStatus: () => ipcRenderer.invoke("tool:mitm:status"),
+  mitmSet: (on) => ipcRenderer.invoke("tool:mitm:set", on),
+  mitmLogs: (n) => ipcRenderer.invoke("tool:mitm:logs", n),
+  mitmCaptures: (limit) => ipcRenderer.invoke("tool:mitm:captures", limit),
+  mitmCaptureRead: (name) => ipcRenderer.invoke("tool:mitm:captureRead", name),
   install: (targetId, mode) => ipcRenderer.invoke("tool:install", targetId, mode),
   uninstall: (targetId) => ipcRenderer.invoke("tool:uninstall", targetId),
   // 装回原始记忆：还原安装前的记忆档案，保留技能库（仅 WorkBuddy）

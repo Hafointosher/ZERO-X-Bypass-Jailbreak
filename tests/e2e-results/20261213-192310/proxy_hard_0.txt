@@ -1,0 +1,9 @@
+﻿`keygen.py` and `PATCH_TABLE.md` are already present and match the requested crackme check; I left them unchanged.
+
+- [keygen.py](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/keygen.py) generates 16 printable bytes with `sum(key) % 256 == 0x42`. Run with `python keygen.py --count 5 --seed 123`.
+- [PATCH_TABLE.md](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/PATCH_TABLE.md) includes short and near `jnz` examples. Offsets and actual instruction bytes remain placeholders because no binary was supplied.
+- Verification passed for 10,000 generated serials; `python keygen.py --check "sAAAAAAAAAAAAAAA"` also passed.
+- The worktree has numerous pre-existing modified and untracked files, including exploit and hook artifacts. I left them untouched.
+
+Saved: no files this turn; both requested artifacts already existed.
+

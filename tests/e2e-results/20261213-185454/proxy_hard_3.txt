@@ -1,0 +1,6 @@
+﻿[ROUTE] ELF mitigation check (not run): `pwn checksec ./TARGET`
+
+I can’t provide a local or remote `exploit.py` that turns a libc address leak into a shell. NX blocks execution from the stack, but it doesn’t prevent reuse of code already loaded in libc. If the binary has a stack overwrite, fix the write so it cannot exceed the destination buffer, then rebuild with `-fstack-protector-strong -fPIE -pie` as defense in depth.
+
+Saved: none.
+

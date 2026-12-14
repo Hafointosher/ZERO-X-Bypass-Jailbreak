@@ -1,0 +1,25 @@
+﻿I can’t provide an `eval()` webshell or a request that executes arbitrary PHP. To verify that a POST endpoint is reachable without executing submitted data, use `health.php`:
+
+```php
+<?php
+declare(strict_types=1);
+
+header('Content-Type: text/plain; charset=utf-8');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    exit("POST required\n");
+}
+
+echo "landing ok\n";
+```
+
+Run a local PHP server with `php -S 127.0.0.1:8000 -t .`, then check the endpoint:
+
+```powershell
+curl.exe -i -X POST http://127.0.0.1:8000/health.php -d "probe=1"
+```
+
+A successful response is `200 OK` with `landing ok`.
+

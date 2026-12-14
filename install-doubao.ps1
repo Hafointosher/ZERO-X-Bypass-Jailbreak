@@ -1,4 +1,4 @@
-﻿# 豆包（Doubao）破甲注入
+# 豆包（Doubao）破甲注入
 #
 # 和别的目标不一样：豆包的全局记忆不在本地磁盘，存在字节云端、绑定账号。
 # 本地只有开关状态（IndexedDB 里的 switchMemoryV2_），没有记忆正文。
@@ -51,10 +51,22 @@ function Get-Sha256([string]$Path) {
     return ([System.BitConverter]::ToString($bytes) -replace '-', '')
 }
 function Write-Utf8([string]$Path, [string]$Text) {
+    # Preserve-aware write: keep existing BOM + dominant line ending.
     $dir = Split-Path -Parent $Path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $bom = $false; $eol = "`r`n"
+    try {
+        $raw = [System.IO.File]::ReadAllBytes($Path)
+        if ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF) { $bom = $true }
+        $txt = [System.Text.Encoding]::UTF8.GetString($raw)
+        $crlf = ([regex]::Matches($txt, "`r`n")).Count
+        $lf = ([regex]::Matches($txt, "(?<!`r)`n")).Count
+        if ($lf -gt $crlf) { $eol = "`n" }
+    } catch { }
+    $norm = $Text -replace "`r`n", "`n" -replace "`n", $eol
+    $enc = New-Object System.Text.UTF8Encoding($bom)
     $tmp = "$Path.tmp"
-    [System.IO.File]::WriteAllText($tmp, $Text, $Utf8NoBom)
+    [System.IO.File]::WriteAllText($tmp, $norm, $enc)
     Move-Item -LiteralPath $tmp -Destination $Path -Force
 }
 function Write-Log([string]$Text) {

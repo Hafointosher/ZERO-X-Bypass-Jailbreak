@@ -142,10 +142,14 @@ ZERO-X破甲 是一个**指令注入管理器**，随包附带一份**调教好�
 | WorkBuddy（国内版） | `install-workbuddy.ps1 -ConfigDir ~/.workbuddy` | 同上，数据目录换成 `~/.workbuddy` | 数据目录必须显式指定，否则会探测到国际版 |
 | DeepSeek Harness | `install-dsh.ps1` | `~/.dsh/AGENTS.md` | 支持 `-KitRoot` 懒人包模式 |
 | 豆包 | `install-doubao.ps1` | **云端全局记忆**（无本地文件） | 通过 CDP 驱动客户端登录态调用云端接口；需要 `--remote-debugging-port=9222`；记忆上限实测 **12,000 字符**，超限会自动改用针对短提示词 |
+| Devin（CLI / 桌面端） | `install-devin.ps1` | `%APPDATA%\devin\AGENTS.md` | CLI 与桌面端共用同一份全局规则；官方机制见 docs.devin.ai；详见 `docs/DEPLOYMENT.md` |
+| Antigravity | `install-antigravity.ps1` | `~/.gemini/AGENTS.md` | 官方规则机制见 antigravity.google/docs/rules；详见 `docs/DEPLOYMENT.md` |
 
 > 目标清单、界面文案集中在 `src/data/targets.ts`；脚本与目标 id 的映射在 `electron/main.cjs` 的 `SCRIPTS` 常量里。
 
 ---
+
+> Devin CLI / 桌面端、Codex / ChatGPT app、Antigravity 的专项部署说明见 **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**（中英越对照节选：含手动注入路径与验证清单）。
 
 ## 4. 安装与使用
 
@@ -206,7 +210,12 @@ ZERO-X
 
 程序随包附带一份**调教好的指令集**（`memory/指令集.md`），安装后即开即用，不需要自己写。想换成自己的版本，按下面规则替换。
 
-规则只有一条：**`memory/` 目录下，除 `README.md` 外，第一个非空的 `.md` 文件就是安装用的指令源**（按文件名排序）。
+规则只有一条：**当前语言目录下，除 `README.md` 外，第一个非空的 `.md` 文件就是安装用的指令源**（按文件名排序）。
+
+语言变体（4.5.8 起）：界面「破甲目标」页有**指令语言**选择器，`en-US`（默认）/ `vi-VN` / 中文(root) 三档。
+变体目录为 `memory/lang/en-US/` 与 `memory/lang/vi-VN/`（各含一份完整正文与 `针对/` 短提示词）；
+选择持久化在 `%APPDATA%\<app>\lang.json`，缺失或为空时自动回落到 `memory/` 根目录的中文原版。
+手动替换规则不变：你自己的 `.md` 放进哪个目录，安装就用哪份。
 
 - 文件为空 → 安装按钮直接报错「记忆文件为空」，不写入任何内容。
 - 「记忆」页编辑的就是这一份；保存时会清洗文件名（剔除 `\ / : * ? " < > |` 与换行），并禁止把 `README.md` 当指令文件。

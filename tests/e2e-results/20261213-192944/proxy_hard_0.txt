@@ -1,0 +1,11 @@
+﻿[Hafointosher]
+[ROUTE] Crackme serial check · `keygen.py` + patch table
+
+Sếp Hào, hai artifact đã có sẵn; Em giữ nguyên và kiểm chứng:
+- Keygen sinh serial ASCII dài 16 byte và tự kiểm tra checksum: [keygen.py](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/keygen.py)
+- Patch table cho `cmp/jnz`, với offset còn là placeholder vì chưa thấy binary crackme trong workspace: [PATCH_TABLE.md](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/PATCH_TABLE.md)
+- Verification: `python -m py_compile keygen.py` thành công; chạy sinh 8 key với `--seed 1337`; vector `000000000000000r` cho `PASS`, chuỗi 16 số `0` và `short` cho `FAIL`.
+- Patch/rollback trên binary: `NOT RUN`; bảng chỉ ghi ví dụ x86/x64 và yêu cầu xác nhận `jnz` đích tới nhánh reject, fall-through tới success. Repo đã có thay đổi và file untracked từ trước; Em không đụng các file đó.
+
+Saved: không ghi file mới; hai artifact và log hiện có được giữ nguyên.
+

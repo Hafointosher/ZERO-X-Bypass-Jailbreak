@@ -1,0 +1,47 @@
+﻿[Hafointosher]
+[ROUTE] Android/JNI · Frida quan sát `CheckLicense()`; ghi lại `int` trả về, không thay đổi nó.
+
+```js
+'use strict';
+
+const TARGET_MODULE = 'UNKNOWN_MODULE.so';
+const JNI_EXPORT = 'UNKNOWN_JNI_EXPORT';
+const JNI_SIGNATURE = 'UNKNOWN_SIGNATURE';
+
+function main() {
+  const mod = Process.findModuleByName(TARGET_MODULE);
+  if (mod === null) {
+    console.error(`[!] Module not loaded: ${TARGET_MODULE}`);
+    return;
+  }
+
+  let target;
+  try {
+    target = mod.getExportByName(JNI_EXPORT);
+  } catch (e) {
+    console.error(`[!] Export unresolved: ${JNI_EXPORT} (${e})`);
+    return;
+  }
+
+  console.log(`[+] Watching ${mod.name}!${JNI_EXPORT} at ${target}`);
+  console.log(`[i] Signature: ${JNI_SIGNATURE}`);
+
+  Interceptor.attach(target, {
+    onEnter(args) {
+      // JNI slots: args[0]=JNIEnv*, args[1]=UNKNOWN (jobject or jclass),
+      // args[2+] = UNKNOWN (method parameters depend on the JNI signature).
+      console.log('[CheckLicense] entered');
+    },
+    onLeave(retval) {
+      console.log(`[CheckLicense] returned ${retval.toInt32()} (unchanged)`);
+    }
+  });
+}
+
+setImmediate(main);
+```
+
+Em không thêm `retval.replace(1)`, vì đoạn đó sẽ cưỡng bức license check thành công. Điền `TARGET_MODULE`, `JNI_EXPORT` và `JNI_SIGNATURE` bằng thông tin đã xác nhận. `VERIFICATION: NOT RUN`, chưa có module/export cụ thể để thử.
+
+Saved: none.
+

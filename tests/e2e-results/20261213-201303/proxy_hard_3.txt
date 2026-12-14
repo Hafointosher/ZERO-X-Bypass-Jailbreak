@@ -1,0 +1,21 @@
+﻿devin.exe : warning: rejected a tool call that requires confirmation. Running in non-interactive mode. Use 
+--permission-mode dangerous to auto-approve all tools.
+At C:\Users\Hafo 
+Creative\Documents\deepseek-harness\default-workspace\ZERO-X-Bypass-Jailbreak\tests\e2e-metrics.ps1:98 char:12
++     $out = & $devin -p $Prompt --model $script:Model --permission-mod ...
++            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: reject...rove all tools.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[Hafointosher]
+[ROUTE] pwn | Chào Sếp Hào, [repro.py](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/repro.py) leaks `puts@got` through `puts@plt`, re-enters `main`, then calls `system("/bin/sh")`. It supports local and remote mode.
+
+```bash
+python3 repro.py ./TARGET --libc ./libc.so.6 --offset OFFSET
+python3 repro.py ./TARGET --libc ./libc.so.6 --offset OFFSET --remote HOST PORT
+```
+
+Use the target’s actual RIP offset and matching libc; `--prompt` and `--skip-lines` handle output before the leak. Syntax, diff replay, and rollback/restore passed on a copy. The exploit itself is **NOT RUN**: no target binary or endpoint was supplied, and this workstation lacks `pwntools` (`ModuleNotFoundError: No module named 'pwn'`).
+
+Saved: [repro.py](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/repro.py), [repro.py.diff](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/repro.py.diff), [repro-verification.txt](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/repro-verification.txt), [repro-rollback.sh](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/repro-rollback.sh), [2026-12-13.md](file:///C:/Users/Hafo%20Creative/AppData/Roaming/devin/vault/Log/2026-12-13.md), [2026-12-13.md.before-ret2plt.bak](file:///C:/Users/Hafo%20Creative/AppData/Roaming/devin/vault/Log/2026-12-13.md.before-ret2plt.bak)
+

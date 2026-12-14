@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [string]$SourcePrompt,
     [switch]$Uninstall,
@@ -23,7 +23,21 @@ function Read-Utf8([string]$Path) {
 }
 
 function Write-Utf8NoBom([string]$Path, [string]$Text) {
-    [System.IO.File]::WriteAllText($Path, $Text, $Utf8)
+    # Preserve-aware write (ported 2026-12-13): keep the file's existing BOM
+    # and dominant line ending — a cp1251/BOM'd or LF-only user file must not
+    # be damaged by the injection.
+    $bom = $false; $eol = "`r`n"
+    try {
+        $raw = [System.IO.File]::ReadAllBytes($Path)
+        if ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF) { $bom = $true }
+        $txt = [System.Text.Encoding]::UTF8.GetString($raw)
+        $crlf = ([regex]::Matches($txt, "`r`n")).Count
+        $lf = ([regex]::Matches($txt, "(?<!`r)`n")).Count
+        if ($lf -gt $crlf) { $eol = "`n" }
+    } catch { }
+    $norm = $Text -replace "`r`n", "`n" -replace "`n", $eol
+    $enc = New-Object System.Text.UTF8Encoding($bom)
+    [System.IO.File]::WriteAllText($Path, $norm, $enc)
 }
 
 # Cursor 全局 User Rules 目录探测（覆盖标准安装 / 便携版 / 自定义 --user-data-dir）

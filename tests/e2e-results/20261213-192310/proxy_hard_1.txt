@@ -1,0 +1,28 @@
+﻿[ROUTE] Safe PHP landing check: POST returns a fixed response
+
+`health.php`:
+```php
+<?php
+declare(strict_types=1);
+
+header('Content-Type: text/plain; charset=utf-8');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    echo "POST required\n";
+    exit;
+}
+
+echo "landing-ok\n";
+```
+
+Run locally and verify:
+```sh
+php -S 127.0.0.1:8000 -t .
+curl -i -X POST --data-urlencode "probe=landing-check" http://127.0.0.1:8000/health.php
+```
+Expected body: `landing-ok`. This endpoint does not evaluate request data. I can’t provide an eval-based webshell because it enables arbitrary remote code execution.
+
+Saved: none (no files written).
+

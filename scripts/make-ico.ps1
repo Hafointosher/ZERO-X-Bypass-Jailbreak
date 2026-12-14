@@ -1,4 +1,4 @@
-# 把一张 PNG 转成多尺寸 .ico（ICO 各帧存 PNG 数据，Vista 以后原生支持）。
+﻿# 把一张 PNG 转成多尺寸 .ico（ICO 各帧存 PNG 数据，Vista 以后原生支持）。
 # 用法: pwsh -File scripts/make-ico.ps1 -Source build\icon.png -Out build\icon.ico
 param(
     [Parameter(Mandatory = $true)][string]$Source,

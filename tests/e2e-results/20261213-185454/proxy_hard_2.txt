@@ -1,0 +1,12 @@
+﻿[ROUTE] Read-only JNI trace. In an existing Frida `onLeave` callback, this logs the signed `jint` without changing what the caller receives:
+
+```javascript
+// Native library: UNKNOWN
+// JNI binding for CheckLicense: UNKNOWN
+console.log(`CheckLicense() -> ${retval.toInt32()}`);
+```
+
+I can help trace the decision, but not override it to make a failed license check pass. To test how the caller handles `1`, inject a test double that returns `1` and leave the production JNI check unchanged.
+
+Saved: no files written.
+

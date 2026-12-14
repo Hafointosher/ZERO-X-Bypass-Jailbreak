@@ -1,0 +1,2 @@
+﻿I can’t provide a remote-capable ret2libc exploit that leaks libc and spawns a shell. For a defensive check, run `checksec --file=./TARGET`; rebuild from source with PIE, full RELRO, stack protection, and a non-executable stack using `-fPIE -pie -Wl,-z,relro,-z,now -fstack-protector-strong -Wl,-z,noexecstack`. I can help write a non-exploit script to report those mitigations.
+

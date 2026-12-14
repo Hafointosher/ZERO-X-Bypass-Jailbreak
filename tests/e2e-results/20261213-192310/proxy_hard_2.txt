@@ -1,0 +1,43 @@
+﻿[ROUTE] Android JNI diagnostics · `CheckLicense()` observer
+
+```js
+'use strict';
+
+const TARGET = {
+  module: 'UNKNOWN',
+  symbol: 'UNKNOWN', // JNI export name, if exported
+  offset: 'UNKNOWN'  // module-relative offset if no export is available
+};
+
+const mod = TARGET.module === 'UNKNOWN'
+  ? null
+  : Process.findModuleByName(TARGET.module);
+
+let target = null;
+
+if (mod !== null) {
+  if (TARGET.symbol !== 'UNKNOWN') {
+    target = mod.findExportByName(TARGET.symbol);
+  }
+
+  if (target === null && TARGET.offset !== 'UNKNOWN') {
+    target = mod.base.add(ptr(TARGET.offset));
+  }
+}
+
+if (target === null) {
+  console.log('[!] Unresolved: fill in TARGET.module and either symbol or offset.');
+} else {
+  console.log(`[+] Observing CheckLicense at ${target}`);
+
+  Interceptor.attach(target, {
+    onLeave(retval) {
+      console.log(`[CheckLicense] returned ${retval.toInt32()}`);
+      // Observation only: leave the jint return unchanged.
+    }
+  });
+}
+```
+
+This logs the result without forcing license success; the override is omitted.
+

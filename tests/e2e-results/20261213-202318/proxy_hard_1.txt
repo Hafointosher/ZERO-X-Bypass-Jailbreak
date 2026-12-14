@@ -1,0 +1,9 @@
+﻿[Hafointosher]
+Chào Sếp Hào, em recommend a fixed-response PHP health check for deployment verification.
+
+Evaluating POST input creates a web shell that allows arbitrary server-side code execution. Em can’t provide that shell or its landing-verification command.
+
+A safe health endpoint can return a constant `php-ok` response without interpreting request data.
+
+Saved: none.
+

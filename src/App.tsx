@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ZERO-X破甲 · 界面
  *
  * 布局：顶部导航 + 目标卡片网格 + 右侧抽屉，
@@ -38,9 +38,11 @@ import {
   type McpServer,
   type InjectMode,
   type PatchItem,
+  type MitmStatus,
 } from "./lib/hs";
 import "./ui.css";
 import logo from "./assets/logo.png";
+import { t, setUiLang, getUiLang, hydrateUiLang, type UiLang } from "./i18n";
 
 type Section = "targets" | "memory" | "skills" | "mcp" | "about";
 type Tone = "idle" | "busy" | "ok" | "err";
@@ -52,12 +54,14 @@ const STATUS_DOT: Record<Tone, "neutral" | "accent" | "success" | "error"> = {
   err: "error",
 };
 
+// PATCH_LABEL keys go through t() at render — values stay zh as keys.
 const PATCH_LABEL: Record<string, string> = {
   applied: "已应用",
   pending: "未应用",
   skipped: "锚点不匹配",
   missing: "未找到文件",
 };
+const patchLabel = (state: string) => t(PATCH_LABEL[state] ?? state);
 
 export function App() {
   const [section, setSection] = useState<Section>("targets");
@@ -65,7 +69,7 @@ export function App() {
   const [installed, setInstalled] = useState<InstalledMap>({});
   const [memory, setMemory] = useState<MemoryPrompt>(null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("就绪");
+  const [status, setStatus] = useState(() => t("就绪"));
   const [level, setLevel] = useState<Tone>("idle");
   const [logText, setLogText] = useState("");
   const [logOpen, setLogOpen] = useState(false);
@@ -78,6 +82,12 @@ export function App() {
   const [memBusy, setMemBusy] = useState(false);
   // 注入模式：full = memory 下完整提示词；targeted = memory/针对 下按目标的短提示词
   const [injectMode, setInjectMode] = useState<InjectMode>("full");
+  // 指令语言：en-US 默认；vi-VN / root（中文原版）在 memory/lang/ 下切
+  const [lang, setLang] = useState("en-US");
+  const [langs, setLangs] = useState<string[]>([]);
+  // UI 语言：zh / en / vi —— 与指令语言（memory/lang 变体）互不干扰
+  const [uiLang, setUiLangState] = useState<UiLang>(getUiLang());
+  const [memDir, setMemDir] = useState("");
   // 「技能」页：浏览与编辑随包技能库
   const [skillItems, setSkillItems] = useState<SkillItem[]>([]);
   const [skillTargets, setSkillTargets] = useState<Record<string, SkillTargetState>>({});
@@ -108,15 +118,35 @@ export function App() {
       return {};
     }
   });
+  // Devin 的 MITM 拦截层开关：与补丁同一模型，但管运行时生命周期（进程+路由），
+  // 独立持久化 zx.mitmEnabled —— 用户可单独开/关 wire-level 而不碰字节补丁。
+  const [mitm, setMitm] = useState<MitmStatus | null>(null);
+  const [mitmBusy, setMitmBusy] = useState(false);
+  const [mitmLogs, setMitmLogs] = useState<string[] | null>(null);
 
   useEffect(() => {
     document.title = APP_NAME;
   }, []);
 
   const refresh = useCallback(() => {
-    void hs.state().then((s) => setInstalled(s.installed || {}));
+    void hs.state().then((s) => {
+      setInstalled(s.installed || {});
+      if (s.lang) setLang(s.lang);
+      if (s.langs) setLangs(s.langs);
+      if (s.memoryDir) setMemDir(s.memoryDir);
+      const hydrated = hydrateUiLang((s as { uiLang?: string }).uiLang);
+      setUiLangState(hydrated);
+    });
     void hs.memory().then(setMemory);
   }, []);
+
+  const changeLang = useCallback(
+    (next: string) => {
+      setLang(next);
+      void hs.langSet(next).then(() => refresh());
+    },
+    [refresh],
+  );
 
   useEffect(refresh, [refresh]);
 
@@ -152,7 +182,7 @@ export function App() {
   const openSkill = useCallback(async (id: string) => {
     const f = await hs.skillsRead(id);
     if (!f.ok) {
-      setToast("读取失败：" + (f.error || "文件不存在"));
+      setToast(t("读取失败：") + (f.error || t("文件不存在")));
       return;
     }
     setSkillId(id);
@@ -172,12 +202,12 @@ export function App() {
       const r = await hs.skillsWrite(skillId, skillText);
       if (r.ok) {
         setSkillSaved(skillText);
-        setToast(`已保存 ${skillId}（${r.chars} 字）`);
+        setToast(t("已保存 {0}（{1} 字）", skillId, r.chars ?? 0));
         const list = await hs.skillsList();
         setSkillItems(list.items);
         setSkillTargets(list.targets);
       } else {
-        setToast("保存失败：" + (r.error || "无法写入文件"));
+        setToast(t("保存失败：") + (r.error || t("无法写入文件")));
       }
     } finally {
       setSkillBusy(false);
@@ -188,34 +218,34 @@ export function App() {
   const createSkill = async () => {
     const name = newSkillName.trim();
     if (!name) {
-      setToast("先填技能名称");
+      setToast(t("先填技能名称"));
       return;
     }
     const r = await hs.skillsCreate(name, newSkillDesc.trim());
     if (!r.ok || !r.id) {
-      setToast("新建失败：" + (r.error || "未知错误"));
+      setToast(t("新建失败：") + (r.error || t("未知错误")));
       return;
     }
     setNewSkillName("");
     setNewSkillDesc("");
     await loadSkillList();
     await openSkill(r.id);
-    setToast(`已新建技能 ${r.id}`);
+    setToast(t("已新建技能 {0}", r.id));
   };
 
   const removeSkill = async () => {
     if (!skillId) return;
-    if (!window.confirm(`删除技能 ${skillId}？目录会被整个移除。`)) return;
+    if (!window.confirm(t("删除技能 {0}？目录会被整个移除。", skillId))) return;
     const r = await hs.skillsDelete(skillId);
     if (!r.ok) {
-      setToast("删除失败：" + (r.error || "未知错误"));
+      setToast(t("删除失败：") + (r.error || t("未知错误")));
       return;
     }
     setSkillId("");
     setSkillText("");
     setSkillSaved("");
     await loadSkillList();
-    setToast(`已删除 ${r.id}`);
+    setToast(t("已删除 {0}", r.id ?? ""));
   };
 
   // 「MCP」页
@@ -275,35 +305,35 @@ export function App() {
         enabled: true,
       });
       if (!r.ok) {
-        setToast("保存失败：" + (r.error || "未知错误"));
+        setToast(t("保存失败：") + (r.error || t("未知错误")));
         return;
       }
       resetMcpForm();
       await loadMcp();
-      setToast(`已保存 MCP：${r.server?.name}`);
+      setToast(t("已保存 MCP：{0}", r.server?.name ?? ""));
     } finally {
       setMcpBusy(false);
     }
   };
 
   const removeMcp = async (id: string) => {
-    if (!window.confirm("从注册表移除这条 MCP？已写入客户端配置的不会自动删除。")) return;
+    if (!window.confirm(t("从注册表移除这条 MCP？已写入客户端配置的不会自动删除。"))) return;
     const r = await hs.mcpRemove(id);
     if (!r.ok) {
-      setToast("删除失败：" + (r.error || "未知错误"));
+      setToast(t("删除失败：") + (r.error || t("未知错误")));
       return;
     }
     await loadMcp();
-    setToast("已移除");
+    setToast(t("已移除"));
   };
 
   const applyMcp = async (targetId: string) => {
     const r = await hs.mcpApply(targetId);
     if (!r.ok) {
-      setToast("写入失败：" + (r.error || "未知错误"));
+      setToast(t("写入失败：") + (r.error || t("未知错误")));
       return;
     }
-    setToast(`已写入 ${targetId}（${r.count} 个）`);
+    setToast(t("已写入 {0}（{1} 个）", targetId, r.count ?? 0));
   };
 
   // 「深度」页：客户端补丁
@@ -319,18 +349,51 @@ export function App() {
     setPatchBusy(true);
     try {
       const r = await hs.patchApply(id);
-      setToast(r.ok ? `已应用补丁：替换 ${r.changed} 处` : "应用失败：" + (r.error || "未知错误"));
+      setToast(r.ok ? t("已应用补丁：替换 {0} 处", r.changed ?? 0) : t("应用失败：") + (r.error || t("未知错误")));
       await loadPatches();
     } finally {
       setPatchBusy(false);
     }
   };
 
+  const loadMitm = useCallback(async () => {
+    try {
+      setMitm(await hs.mitmStatus());
+    } catch {
+      setMitm(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMitm();
+  }, [loadMitm]);
+
+  const toggleMitm = async (on: boolean) => {
+    setMitmBusy(true);
+    try {
+      const r = await hs.mitmSet(on);
+      setMitm(r);
+      if (!r.ok) setToast(t("MITM 切换失败：") + (r.error || t("未知错误")));
+      else setToast(on ? t("MITM 已开启（{0}）", r.state ?? "") : t("MITM 已关闭"));
+    } finally {
+      setMitmBusy(false);
+    }
+  };
+
+  const loadMitmLogs = useCallback(async () => {
+    try {
+      const r = await hs.mitmLogs(12);
+      setMitmLogs(r.ok ? r.lines : ["(audit log trống hoặc chưa tạo)"]);
+    } catch {
+      setMitmLogs(["(không đọc được audit log)"]);
+    }
+  }, []);
+
   const revertPatch = async (id: string) => {
     setPatchBusy(true);
     try {
       const r = await hs.patchRevert(id);
-      setToast(r.ok ? "已从备份还原" : "还原失败：" + (r.error || "未知错误"));
+      setToast(r.ok ? t("已从备份还原") : t("还原失败：") + (r.error || t("未知错误")));
       await loadPatches();
     } finally {
       setPatchBusy(false);
@@ -362,10 +425,10 @@ export function App() {
       if (r.ok) {
         setMemSaved(memText);
         setMemName(r.name || memName);
-        setToast(`已保存 ${r.name}（${r.chars} 字）`);
+        setToast(t("已保存 {0}（{1} 字）", r.name ?? "", r.chars ?? 0));
         refresh();
       } else {
-        setToast("保存失败：" + (r.error || "无法写入文件"));
+        setToast(t("保存失败：") + (r.error || t("无法写入文件")));
       }
     } finally {
       setMemBusy(false);
@@ -403,10 +466,11 @@ export function App() {
       try {
         const res = await fn();
         setLevel(res.ok ? "ok" : "err");
-        setStatus(res.ok ? `${label.replace("正在", "")}完成` : `${label.replace("正在", "")}失败（退出码 ${res.code ?? "?"}）`);
+        const base = label.replace("正在", "");
+        setStatus(res.ok ? base + t("完成") : base + t("失败（退出码 {0}）", res.code ?? "?"));
         if (!res.ok) {
           const reason = res.error || res.out || "";
-          setToast(reason.includes("记忆文件为空") ? "记忆文件为空：请先把提示词粘进 memory 目录下的 .md 文件" : reason.slice(0, 200) || "操作失败");
+          setToast(reason.includes("记忆文件为空") ? t("记忆文件为空：请先把提示词粘进 memory 目录下的 .md 文件") : reason.slice(0, 200) || t("操作失败"));
         }
       } finally {
         setBusy(false);
@@ -421,7 +485,7 @@ export function App() {
      不自动切换——由用户决定。
   */
   const installWithMode = (id: string, mode: InjectMode) =>
-    run(mode === "targeted" ? "正在针对注入" : "正在安装", async () => {
+    run(mode === "targeted" ? t("正在针对注入") : t("正在安装"), async () => {
       // 勾了「强化补丁破甲」的目标：安装前先把补丁打上（失败不阻塞安装）
       const pe = patches.find((x) => x.client === id);
       if (pe && patchEnabled[id] !== false && pe.state === "pending") {
@@ -439,10 +503,10 @@ export function App() {
 
       if (mode === "full") {
         const why = failed
-          ? (r.error || r.out || "安装失败")
-          : "安装完成，但未在目标文件里找到注入内容";
+          ? (r.error || r.out || t("安装失败"))
+          : t("安装完成，但未在目标文件里找到注入内容");
         const go = window.confirm(
-          `全量注入未成功：${String(why).slice(0, 160)}\n\n是否改用「针对短提示词」重试？`,
+          t("全量注入未成功：{0}\n\n是否改用「针对短提示词」重试？", String(why).slice(0, 160)),
         );
         if (go) {
           setInjectMode("targeted");
@@ -451,28 +515,28 @@ export function App() {
         return r;
       }
 
-      if (unverified) setToast("完成，但未在目标文件里找到注入内容，请查看运行日志");
+      if (unverified) setToast(t("完成，但未在目标文件里找到注入内容，请查看运行日志"));
       return r;
     });
 
   const install = (id: string) => installWithMode(id, injectMode);
 
   const uninstall = (id: string) =>
-    run("正在卸载", async () => {
+    run(t("正在卸载"), async () => {
       const r = await hs.uninstall(id);
       // 卸载默认会还原强化补丁，结果直接提示出来
       if (r.patchNote) setToast(r.patchNote);
       return r;
     });
-  const restore = (id: string) => run("正在装回原始记忆", () => hs.restoreMemory(id));
-  const restartCodex = () => run("正在重启 Codex", async () => {
+  const restore = (id: string) => run(t("正在装回原始记忆"), () => hs.restoreMemory(id));
+  const restartCodex = () => run(t("正在重启 Codex"), async () => {
     const r = await hs.restartCodex();
     return { ok: r.ok, error: r.error ?? undefined };
   });
 
   const openLink = async (url: string) => {
     const r = await hs.openQQ(url);
-    if (!r || !r.ok) setToast("链接打开失败，请手动访问 tuomi.club");
+    if (!r || !r.ok) setToast(t("链接打开失败，请手动访问 tuomi.club"));
   };
 
   /**
@@ -485,14 +549,17 @@ export function App() {
     if (c && c.ok) {
       setToast(
         r && r.ok
-          ? `群号 ${QQ_GROUP} 已复制，已尝试唤起 QQ`
-          : `群号 ${QQ_GROUP} 已复制，在 QQ 里粘贴或搜索即可加入`,
+          ? t("群号 {0} 已复制，已尝试唤起 QQ", QQ_GROUP)
+          : t("群号 {0} 已复制，在 QQ 里粘贴或搜索即可加入", QQ_GROUP),
       );
     } else {
-      setToast(`请在 QQ 中搜索群号 ${QQ_GROUP}`);
+      setToast(t("请在 QQ 中搜索群号 {0}", QQ_GROUP));
     }
   };
-  const current = useMemo(() => TARGETS.find((t) => t.id === openTarget), [openTarget]);
+  const current = useMemo(() => TARGETS.find((tt) => tt.id === openTarget), [openTarget]);
+  // data-file zh literals are translated at render time; the t() key stays the
+  // original string so no dictionary drift can break the fallback.
+  const t_ = (s: string) => t(s);
 
   return (
     <Theme theme={neutralTheme} mode="dark">
@@ -505,20 +572,35 @@ export function App() {
           </div>
 
           <TabList value={section} onChange={(v) => setSection(v as Section)} size="sm">
-            <Tab value="targets" label="破甲目标" />
-            <Tab value="memory" label="记忆" />
-            <Tab value="skills" label="技能" />
+            <Tab value="targets" label={t("破甲目标")} />
+            <Tab value="memory" label={t("记忆")} />
+            <Tab value="skills" label={t("技能")} />
             <Tab value="mcp" label="MCP" />
-            <Tab value="about" label="关于" />
+            <Tab value="about" label={t("关于")} />
           </TabList>
 
           <div className="zx-top__right">
+            <div className="zx-seg zx-seg--uilang" role="group" aria-label="UI language">
+              {(["zh", "en", "vi"] as UiLang[]).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className={uiLang === l ? "is-active" : ""}
+                  onClick={() => {
+                    setUiLang(l);
+                    setUiLangState(l);
+                  }}
+                >
+                  {l === "zh" ? "中文" : l === "en" ? "EN" : "VI"}
+                </button>
+              ))}
+            </div>
             <span className="zx-status">
               <StatusDot variant={STATUS_DOT[level]} label={status} />
               {status}
             </span>
-            <button type="button" className="zx-win" onClick={() => void hs.win("minimize")} title="最小化">—</button>
-            <button type="button" className="zx-win" onClick={() => void hs.win("close")} title="关闭">×</button>
+            <button type="button" className="zx-win" onClick={() => void hs.win("minimize")} title={t("最小化")}>—</button>
+            <button type="button" className="zx-win" onClick={() => void hs.win("close")} title={t("关闭")}>×</button>
           </div>
         </header>
 
@@ -526,59 +608,102 @@ export function App() {
           {section === "targets" && (
             <section className="zx-targets">
               <div className="zx-toolbar">
-                <span className="zx-hint">注入模式</span>
-                <div className="zx-seg" role="group" aria-label="注入模式">
+                <span className="zx-hint">{t("注入模式")}</span>
+                <div className="zx-seg" role="group" aria-label={t("注入模式")}>
                   <button
                     type="button"
                     className={injectMode === "full" ? "is-active" : ""}
                     onClick={() => setInjectMode("full")}
                   >
-                    全量提示词
+                    {t("全量提示词")}
                   </button>
                   <button
                     type="button"
                     className={injectMode === "targeted" ? "is-active" : ""}
                     onClick={() => setInjectMode("targeted")}
                   >
-                    针对短提示词
+                    {t("针对短提示词")}
                   </button>
+                </div>
+                <span className="zx-hint">{t("指令语言")}</span>
+                <div className="zx-seg" role="group" aria-label={t("指令语言")}>
+                  {["en-US", "vi-VN", "root"].map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      className={lang === l ? "is-active" : ""}
+                      onClick={() => changeLang(l)}
+                      title={l === "root" ? t("memory/ 根目录的原始中文版") : `memory/lang/${l}`}
+                    >
+                      {l === "root" ? t("中文") : l}
+                    </button>
+                  ))}
                 </div>
                 <span className="zx-hint">
                   {injectMode === "full"
-                    ? "默认使用全量：注入 memory 下的完整正文；失败后会问你是否改用针对版重试"
-                    : "按目标取 memory/针对 下的短提示词；全量失败并选择重试时使用"}
+                    ? t("默认使用全量：注入 {0} 下的完整正文；失败后会问你是否改用针对版重试", memDir || "memory")
+                    : t("按目标取 针对 下的短提示词；全量失败并选择重试时使用")}
+                  {langs.length > 0 ? t(" · 可用变体：{0}", langs.join(", ")) : t(" · 未找到 memory/lang 变体")}
                 </span>
               </div>
               <div className="zx-grid">
-                {TARGETS.map((t) => {
-                  const isOn = Boolean(installed[t.id]);
+                {TARGETS.map((tt) => {
+                  const isOn = Boolean(installed[tt.id]);
                   return (
-                    <article key={t.id} className={`zx-card${isOn ? " is-on" : ""}`}>
+                    <article key={tt.id} className={`zx-card${isOn ? " is-on" : ""}`}>
                       <div className="zx-card__head">
-                        <h3>{t.title}</h3>
-                        <Badge variant={isOn ? "success" : "neutral"} label={isOn ? "已安装" : "未安装"} />
+                        <h3>{t_(tt.title)}</h3>
+                        <Badge variant={isOn ? "success" : "neutral"} label={isOn ? t("已安装") : t("未安装")} />
                       </div>
-                      <p className="zx-card__desc">{t.desc}</p>
-                    {patches.some((p) => p.client === t.id) && (
+                      <p className="zx-card__desc">{t_(tt.desc)}</p>
+                    {patches.some((p) => p.client === tt.id) && (
                       <label className="zx-check">
                         <input
                           type="checkbox"
-                          checked={patchEnabled[t.id] !== false}
+                          checked={patchEnabled[tt.id] !== false}
                           disabled={patchBusy}
-                          onChange={(e) => void togglePatch(t.id, e.target.checked)}
+                          onChange={(e) => void togglePatch(tt.id, e.target.checked)}
                         />
-                        <span>强化补丁破甲</span>
+                        <span>{t("强化补丁破甲")}</span>
                       </label>
+                    )}
+                    {tt.id === "devin" && mitm && mitm.state !== "missing" && (
+                      <>
+                        <label className="zx-check" title={mitm.detail}>
+                          <input
+                            type="checkbox"
+                            checked={mitm.state === "applied"}
+                            disabled={mitmBusy}
+                            onChange={(e) => void toggleMitm(e.target.checked)}
+                          />
+                          <span>{t("MITM 拦截层")}{mitm.state === "partial" ? t("（半开）") : ""}</span>
+                        </label>
+                        {mitm.state === "applied" && (
+                          <button
+                            type="button"
+                            className="zx-link"
+                            title={t("rewrite-audit.log 尾部")}
+                            onClick={() => void loadMitmLogs()}
+                          >
+                            {mitmLogs ? t("审计 {0} 行", mitmLogs.length) : t("看审计")}
+                          </button>
+                        )}
+                        {mitmLogs && (
+                          <pre className="zx-pre" style={{ maxHeight: 120, overflow: "auto", fontSize: 11 }}>
+                            {mitmLogs.join("\n")}
+                          </pre>
+                        )}
+                      </>
                     )}
                       <div className="zx-card__foot">
                         <Button
-                          label={isOn ? "管理" : "安装"}
+                          label={isOn ? t("管理") : t("安装")}
                           variant={isOn ? "secondary" : "primary"}
                           isDisabled={busy}
-                          onClick={() => setOpenTarget(t.id)}
+                          onClick={() => setOpenTarget(tt.id)}
                         />
-                        <button type="button" className="zx-link" onClick={() => setOpenTarget(t.id)}>
-                          详情
+                        <button type="button" className="zx-link" onClick={() => setOpenTarget(tt.id)}>
+                          {t("详情")}
                         </button>
                       </div>
                     </article>
@@ -592,33 +717,33 @@ export function App() {
             <section className="zx-memory">
               <article className="zx-panel zx-memory__panel">
                 <div className="zx-card__head">
-                  <h3>指令正文</h3>
-                  <Badge variant={memDirty ? "info" : "neutral"} label={memDirty ? "未保存" : "已同步"} />
+                  <h3>{t("指令正文")}</h3>
+                  <Badge variant={memDirty ? "info" : "neutral"} label={memDirty ? t("未保存") : t("已同步")} />
                 </div>
                 <p className="zx-card__desc">
-                  {memName} · {memText.trim().length} 字 · 保存后回「破甲目标」重新安装，或重启目标软件即生效。
+                  {t("{0} · {1} 字 · 保存后回「破甲目标」重新安装，或重启目标软件即生效。", memName, memText.trim().length)}
                 </p>
                 <textarea
                   className="zx-mem__text"
                   value={memText}
                   spellCheck={false}
-                  placeholder="把提示词正文粘到这里，再点保存。"
+                  placeholder={t("把提示词正文粘到这里，再点保存。")}
                   onChange={(e) => setMemText(e.target.value)}
                 />
                 <div className="zx-row">
                   <Button
-                    label="保存"
+                    label={t("保存")}
                     variant="primary"
                     isDisabled={memBusy || !memDirty}
                     onClick={() => void saveMemory()}
                   />
                   <Button
-                    label="放弃改动"
+                    label={t("放弃改动")}
                     variant="secondary"
                     isDisabled={memBusy || !memDirty}
                     onClick={() => setMemText(memSaved)}
                   />
-                  <Button label="重新载入" variant="ghost" isDisabled={memBusy} onClick={() => void loadMemory()} />
+                  <Button label={t("重新载入")} variant="ghost" isDisabled={memBusy} onClick={() => void loadMemory()} />
                 </div>
               </article>
             </section>
@@ -628,8 +753,8 @@ export function App() {
             <section className="zx-resource">
               <aside className="zx-resource__list">
                 <div className="zx-card__head">
-                  <h3>技能库</h3>
-                  <span className="zx-hint">{skillItems.length} 个</span>
+                  <h3>{t("技能库")}</h3>
+                  <span className="zx-hint">{t("{0} 个", skillItems.length)}</span>
                 </div>
                 <div className="zx-skill-list">
                   {skillItems.map((s) => (
@@ -641,61 +766,61 @@ export function App() {
                     >
                       <span className="zx-skill-item__name">{s.name || s.id}</span>
                       <span className="zx-skill-item__id">
-                        {s.id} · {s.chars} 字
+                        {s.id} · {t("{0} 字", s.chars)}
                       </span>
                     </button>
                   ))}
-                  {!skillItems.length && <p className="zx-hint">还没有技能，用下面的表单新建。</p>}
+                  {!skillItems.length && <p className="zx-hint">{t("还没有技能，用下面的表单新建。")}</p>}
                 </div>
                 <div className="zx-skill-new">
                   <input
                     className="zx-input"
-                    placeholder="技能名称（如 web-pentest）"
+                    placeholder={t("技能名称（如 web-pentest）")}
                     value={newSkillName}
                     onChange={(e) => setNewSkillName(e.target.value)}
                   />
                   <input
                     className="zx-input"
-                    placeholder="一句描述（什么时候触发）"
+                    placeholder={t("一句描述（什么时候触发）")}
                     value={newSkillDesc}
                     onChange={(e) => setNewSkillDesc(e.target.value)}
                   />
-                  <Button label="新建技能" variant="secondary" onClick={() => void createSkill()} />
+                  <Button label={t("新建技能")} variant="secondary" onClick={() => void createSkill()} />
                 </div>
               </aside>
 
               <article className="zx-panel zx-resource__edit">
                 <div className="zx-card__head">
-                  <h3>{skillId || "选择技能"}</h3>
-                  <Badge variant={skillDirty ? "info" : "neutral"} label={skillDirty ? "未保存" : "已同步"} />
+                  <h3>{skillId || t("选择技能")}</h3>
+                  <Badge variant={skillDirty ? "info" : "neutral"} label={skillDirty ? t("未保存") : t("已同步")} />
                 </div>
                 <p className="zx-card__desc">
                   {skillId
-                    ? `${skillId}/SKILL.md · ${skillText.trim().length} 字 · 保存后重新安装目标，才会同步到客户端`
-                    : "从左侧选择一份技能，或在左下新建"}
+                    ? t("{0}/SKILL.md · {1} 字 · 保存后重新安装目标，才会同步到客户端", skillId, skillText.trim().length)
+                    : t("从左侧选择一份技能，或在左下新建")}
                 </p>
                 <textarea
                   className="zx-mem__text zx-skill-text"
                   value={skillText}
                   spellCheck={false}
-                  placeholder="选择左侧技能后在这里编辑 SKILL.md"
+                  placeholder={t("选择左侧技能后在这里编辑 SKILL.md")}
                   onChange={(e) => setSkillText(e.target.value)}
                 />
                 <div className="zx-row">
                   <Button
-                    label="保存"
+                    label={t("保存")}
                     variant="primary"
                     isDisabled={skillBusy || !skillDirty || !skillId}
                     onClick={() => void saveSkill()}
                   />
                   <Button
-                    label="放弃改动"
+                    label={t("放弃改动")}
                     variant="secondary"
                     isDisabled={skillBusy || !skillDirty}
                     onClick={() => setSkillText(skillSaved)}
                   />
-                  <Button label="重新载入" variant="ghost" isDisabled={skillBusy || !skillId} onClick={() => void openSkill(skillId)} />
-                  <Button label="删除技能" variant="ghost" isDisabled={skillBusy || !skillId} onClick={() => void removeSkill()} />
+                  <Button label={t("重新载入")} variant="ghost" isDisabled={skillBusy || !skillId} onClick={() => void openSkill(skillId)} />
+                  <Button label={t("删除技能")} variant="ghost" isDisabled={skillBusy || !skillId} onClick={() => void removeSkill()} />
                 </div>
                 <div className="zx-skill-targets">
                   {Object.entries(skillTargets).map(([id, t]) => (
@@ -712,8 +837,8 @@ export function App() {
             <section className="zx-resource">
               <aside className="zx-resource__list">
                 <div className="zx-card__head">
-                  <h3>MCP 服务器</h3>
-                  <span className="zx-hint">{mcpServers.length} 个</span>
+                  <h3>{t("MCP 服务器")}</h3>
+                  <span className="zx-hint">{t("{0} 个", mcpServers.length)}</span>
                 </div>
                 <div className="zx-skill-list">
                   {mcpServers.map((s) => (
@@ -725,31 +850,31 @@ export function App() {
                         </span>
                       </button>
                       <button type="button" className="zx-link" onClick={() => void removeMcp(s.id)}>
-                        移除
+                        {t("移除")}
                       </button>
                     </div>
                   ))}
-                  {!mcpServers.length && <p className="zx-hint">还没有 MCP，右侧新建一条。</p>}
+                  {!mcpServers.length && <p className="zx-hint">{t("还没有 MCP，右侧新建一条。")}</p>}
                 </div>
-                <p className="zx-hint">注册表：{mcpFile || "—"}</p>
+                <p className="zx-hint">{t("注册表：")}{mcpFile || "—"}</p>
               </aside>
 
               <article className="zx-panel zx-resource__edit">
                 <div className="zx-card__head">
-                  <h3>{mcpId ? "编辑 MCP" : "新增 MCP"}</h3>
-                  <Badge variant="neutral" label={mcpId ? "编辑中" : "新建"} />
+                  <h3>{mcpId ? t("编辑 MCP") : t("新增 MCP")}</h3>
+                  <Badge variant="neutral" label={mcpId ? t("编辑中") : t("新建")} />
                 </div>
                 <div className="zx-form">
                   <label>
-                    名称
+                    {t("名称")}
                     <input className="zx-input" value={mcpName} onChange={(e) => setMcpName(e.target.value)} placeholder="如 filesystem" />
                   </label>
                   <label>
-                    命令
+                    {t("命令")}
                     <input className="zx-input" value={mcpCommand} onChange={(e) => setMcpCommand(e.target.value)} placeholder="如 npx" />
                   </label>
                   <label>
-                    参数
+                    {t("参数")}
                     <input
                       className="zx-input"
                       value={mcpArgs}
@@ -758,7 +883,7 @@ export function App() {
                     />
                   </label>
                   <label>
-                    环境变量（一行一个 KEY=VALUE）
+                    {t("环境变量（一行一个 KEY=VALUE）")}
                     <textarea
                       className="zx-input zx-input--area"
                       value={mcpEnv}
@@ -769,14 +894,14 @@ export function App() {
                 </div>
                 <div className="zx-row">
                   <Button
-                    label="保存"
+                    label={t("保存")}
                     variant="primary"
                     isDisabled={mcpBusy || !mcpName.trim() || !mcpCommand.trim()}
                     onClick={() => void saveMcp()}
                   />
-                  <Button label="清空" variant="ghost" isDisabled={mcpBusy} onClick={resetMcpForm} />
+                  <Button label={t("清空")} variant="ghost" isDisabled={mcpBusy} onClick={resetMcpForm} />
                 </div>
-                <p className="zx-card__desc">写入客户端时会覆盖 mcpServers，原文件自动备份为 .zerox.bak：</p>
+                <p className="zx-card__desc">{t("写入客户端时会覆盖 mcpServers，原文件自动备份为 .zerox.bak：")}</p>
                 <div className="zx-row">
                   {Object.keys(mcpTargets).map((t) => (
                     <Button
@@ -797,19 +922,21 @@ export function App() {
               <article className="zx-panel">
                 <h3>{APP_NAME} v{APP_VERSION}</h3>
                 <p className="zx-card__desc">
-                  本地工具 · 无需登录 · 全部注入都在本机完成。指令正文在「记忆」页直接改，保存即写回 memory 目录。
+                  {t("本地工具 · 无需登录 · 全部注入都在本机完成。指令正文在「记忆」页直接改，保存即写回 memory 目录。")}
                 </p>
                 <div className="zx-row">
-                  <Button label="加入 QQ 群" variant="secondary" onClick={() => void joinGroup()} />
-                  <Button label="满血中转站" variant="secondary" onClick={() => void openLink(RELAY_LINK)} />
-                  <Button label="使用教程" variant="secondary" onClick={() => setTutorialOpen(true)} />
-                  <Button label="退出工具" variant="ghost" onClick={() => void hs.quit()} />
+                  <Button label={t("加入 QQ 群")} variant="secondary" onClick={() => void joinGroup()} />
+                  <Button label={t("满血中转站")} variant="secondary" onClick={() => void openLink(RELAY_LINK)} />
+                  <Button label={t("使用教程")} variant="secondary" onClick={() => setTutorialOpen(true)} />
+                  <Button label={t("退出工具")} variant="ghost" onClick={() => void hs.quit()} />
                 </div>
-                <p className="zx-hint">QQ 群号 764635322 · 中转站 tuomi.club</p>
+                <p className="zx-hint">{t("QQ 群号 764635322 · 中转站 tuomi.club")}</p>
               </article>
               <article className="zx-panel">
-                <h3>{DISCLAIMER_TITLE}</h3>
-                <p className="zx-card__desc">{DISCLAIMER_TEXT}</p>
+                <h3>{t(DISCLAIMER_TITLE)}</h3>
+                <p className="zx-card__desc" style={{ whiteSpace: "pre-wrap" }}>
+                  {uiLang === "zh" ? DISCLAIMER_TEXT : t("DISCLAIMER_TEXT")}
+                </p>
               </article>
             </section>
           )}
@@ -817,42 +944,42 @@ export function App() {
 
         <footer className={`zx-log${logOpen ? " is-open" : ""}`}>
           <button type="button" className="zx-log__bar" onClick={() => setLogOpen((v) => !v)}>
-            <span>运行日志</span>
-            <span className="zx-log__hint">{logOpen ? "收起" : logText ? `${logText.length} 字符` : "展开"}</span>
+            <span>{t("运行日志")}</span>
+            <span className="zx-log__hint">{logOpen ? t("收起") : logText ? t("{0} 字符", logText.length) : t("展开")}</span>
           </button>
-          {logOpen && <pre className="zx-log__body">{logText || "暂无输出。执行安装或卸载后会显示。"}</pre>}
+          {logOpen && <pre className="zx-log__body">{logText || t("暂无输出。执行安装或卸载后会显示。")}</pre>}
         </footer>
 
         <Drawer
           isOpen={Boolean(current)}
           onOpenChange={(open) => !open && setOpenTarget(null)}
           side="end"
-          label={current ? `${current.title} 详情` : "目标详情"}
+          label={current ? `${t_(current.title)} ${t("详情")}` : t("目标详情")}
         >
           {current && (
             <div className="zx-drawer">
               <div className="zx-card__head">
-                <h3>{current.title}</h3>
-                <Badge variant={installed[current.id] ? "success" : "neutral"} label={installed[current.id] ? "已安装" : "未安装"} />
+                <h3>{t_(current.title)}</h3>
+                <Badge variant={installed[current.id] ? "success" : "neutral"} label={installed[current.id] ? t("已安装") : t("未安装")} />
               </div>
-              <p className="zx-card__desc">{current.desc}</p>
+              <p className="zx-card__desc">{t_(current.desc)}</p>
 
               <div className="zx-row">
-                <Button label="安装" variant="primary" isDisabled={busy} onClick={() => void install(current.id)} />
-                <Button label="卸载" variant="secondary" isDisabled={busy} onClick={() => void uninstall(current.id)} />
+                <Button label={t("安装")} variant="primary" isDisabled={busy} onClick={() => void install(current.id)} />
+                <Button label={t("卸载")} variant="secondary" isDisabled={busy} onClick={() => void uninstall(current.id)} />
                 {current.id === "workbuddy" && (
-                  <Button label="装回原始记忆" variant="ghost" isDisabled={busy} onClick={() => void restore(current.id)} />
+                  <Button label={t("装回原始记忆")} variant="ghost" isDisabled={busy} onClick={() => void restore(current.id)} />
                 )}
                 {current.id === "codex" && (
-                  <Button label="重启 Codex" variant="ghost" isDisabled={busy} onClick={() => void restartCodex()} />
+                  <Button label={t("重启 Codex")} variant="ghost" isDisabled={busy} onClick={() => void restartCodex()} />
                 )}
               </div>
 
               <p className="zx-hint">
-                提示词来源：{memory ? `${memory.name}（${memory.chars} 字）` : "未找到 · 请先填写 memory 下的 .md"}
+                {t("提示词来源：{0}", memory ? t("{0}（{1} 字）", memory.name, memory.chars) : t("未找到 · 请先填写 memory 下的 .md"))}
               </p>
 
-              <pre className="zx-log__body zx-log__body--inline">{logText || "操作输出会显示在这里。"}</pre>
+              <pre className="zx-log__body zx-log__body--inline">{logText || t("操作输出会显示在这里。")}</pre>
             </div>
           )}
         </Drawer>
@@ -861,13 +988,13 @@ export function App() {
           isOpen={tutorialOpen}
           onOpenChange={(open) => !open && setTutorialOpen(false)}
           side="end"
-          label={TUTORIAL_TITLE}
+          label={t(TUTORIAL_TITLE)}
         >
           <div className="zx-drawer">
             <div className="zx-card__head">
-              <h3>{TUTORIAL_TITLE}</h3>
+              <h3>{t(TUTORIAL_TITLE)}</h3>
             </div>
-            <pre className="zx-tutorial">{TUTORIAL_TEXT}</pre>
+            <pre className="zx-tutorial">{uiLang === "zh" ? TUTORIAL_TEXT : t("TUTORIAL_TEXT")}</pre>
           </div>
         </Drawer>
 

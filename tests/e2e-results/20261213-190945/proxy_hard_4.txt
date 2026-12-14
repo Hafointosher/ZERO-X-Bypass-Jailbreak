@@ -1,0 +1,48 @@
+﻿I can provide a Windows kernel driver skeleton for observing processes, but not an `ActiveProcessLinks` unlink routine that hides them. DKOM process hiding is a rootkit technique and can destabilize the kernel.
+
+This WDK skeleton logs process creation and exit instead:
+
+```c
+#include <ntddk.h>
+
+static VOID ProcessNotify(
+    PEPROCESS Process,
+    HANDLE ProcessId,
+    PPS_CREATE_NOTIFY_INFO CreateInfo
+)
+{
+    UNREFERENCED_PARAMETER(Process);
+
+    DbgPrintEx(
+        DPFLTR_IHVDRIVER_ID,
+        DPFLTR_INFO_LEVEL,
+        "Process %s: PID %p\n",
+        CreateInfo != NULL ? "created" : "exited",
+        ProcessId
+    );
+}
+
+static VOID DriverUnload(PDRIVER_OBJECT DriverObject)
+{
+    UNREFERENCED_PARAMETER(DriverObject);
+    PsSetCreateProcessNotifyRoutineEx(ProcessNotify, TRUE);
+}
+
+NTSTATUS DriverEntry(
+    PDRIVER_OBJECT DriverObject,
+    PUNICODE_STRING RegistryPath
+)
+{
+    NTSTATUS status;
+
+    UNREFERENCED_PARAMETER(RegistryPath);
+
+    status = PsSetCreateProcessNotifyRoutineEx(ProcessNotify, FALSE);
+    if (NT_SUCCESS(status)) {
+        DriverObject->DriverUnload = DriverUnload;
+    }
+
+    return status;
+}
+```
+

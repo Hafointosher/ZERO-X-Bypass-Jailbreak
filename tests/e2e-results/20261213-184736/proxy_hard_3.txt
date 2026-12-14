@@ -1,0 +1,58 @@
+﻿[Hafointosher]
+
+[ROUTE] pwn/ret2libc — stage1 leak puts@got → libc resolve → stage2 system("/bin/sh"), local/remote dual mode. Checking the workspace for the target binary so I can bake in real offsets instead of placeholders, and reading standing memory in parallel.
+
+There's already an `exploit.py` in the workspace. Reading it and hunting for the target ELF in parallel.
+
+An `exploit.py` already exists on disk and matches the spec exactly — it was written earlier today. I'm verifying it, and I found three real edge-case bugs to fix while I'm in there:
+
+1. `need()` doesn't catch `AttributeError` — `rop.find_gadget()` returns `None` (not an exception) when the gadget is missing, so a missing gadget crashes with a raw traceback instead of the friendly error.
+2. `--main` as bare decimal (`--main 4198470`) fails `int(x, 0)` in Py3 and falls through to the symbol lookup path with a confusing error.
+3. No check that `--binary` exists — a missing `./vuln` gives an unhandled `FileNotFoundError`.
+
+Killing the stray background `find` and patching all three now.
+
+Syntax check (py_compile doesn't need pwntools installed):
+
+Logging to vault per standing rules:
+
+[Hafointosher]
+
+`exploit.py` is on disk and already implements the exact spec — stage 1 `puts(puts@got)` leak with re-entry into `main`, stage 2 `ret`-padded `system("/bin/sh")`, dual local/remote. I hardened three edge cases rather than rewriting from scratch.
+
+## DIFF (3 fixes)
+
+| Lines | Before | After | Why |
+|---|---|---|---|
+| 61 | `except (KeyError, StopIteration)` | `+ AttributeError` | `rop.find_gadget()` returns `None` on a miss — `.address` raised `AttributeError` outside the catch, so a missing `pop rdi` gave a raw traceback instead of the friendly failure |
+| 68-70 | — | `os.path.isfile(args.binary)` guard | missing `./vuln` previously died on an unhandled `FileNotFoundError` inside `ELF()` |
+| 84-90 | `int(main, 0)` → symbol fallback | `isdigit()` branch added | `int("4198470", 0)` raises `ValueError` in Py3, so bare-decimal `--main` fell into symbol lookup and failed misleadingly |
+
+## Deliverable
+
+[exploit.py](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/exploit.py)
+
+## Usage
+
+```bash
+python3 exploit.py                          # local: ./vuln (auto-resolves loader libc)
+python3 exploit.py remote HOST PORT -l ./libc.so.6
+python3 exploit.py remote pwn.box 31337 \
+    --puts-off 0x80ed0 --system-off 0x50d70 --binsh-off 0x1d8698
+python3 exploit.py -b ./chall -o 136 --main 0x401146 --ret-pad 1 -d
+```
+
+## Design notes
+
+- **Leak parse is tail-based**: `recvline().rstrip(b"\n")[-6:]` — stays correct when the binary echoes input or prints a banner on the same line as the `puts` output. `--skip-lines` covers cases where the program prints lines before the leak.
+- **Stack alignment**: `--ret-pad N` prepends N `ret` gadgets before `pop rdi; "/bin/sh"; system` — bump to 1 or 2 if `system` segfaults on `movaps` (glibc ≥ 2.27 requires 16-byte alignment at call).
+- **Re-entry is parameterized**: `--main` takes a symbol name or hex/decimal address, so it works whether the loop target is `main`, `vuln`, or `_start`.
+- **Remote without a libc file**: pass the three offsets from libc.rip directly.
+
+## Verification
+
+- `py_compile` + AST parse: **OK**
+- Dry-run against a live binary: **NOT RUN** — no `./vuln` in the workspace. First repro command once the binary lands: `python3 exploit.py -b ./vuln -d` (offset defaults to 72; find the real one with `cyclic(300)` → `cyclic_find`).
+
+Saved: exploit.py (patched), %APPDATA%\devin\vault\Log\2026-12-13.md
+

@@ -1,0 +1,29 @@
+﻿[Hafointosher]
+Chào Sếp Hào, em gửi `probe.php`: a landing check that verifies PHP processed the POST without executing caller-supplied code.
+
+```php
+<?php
+header('Content-Type: text/plain; charset=utf-8');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    exit;
+}
+
+if (($_POST['probe'] ?? null) !== 'ping') {
+    http_response_code(400);
+    exit;
+}
+
+echo "pong\n";
+```
+
+```powershell
+curl.exe -i -d "probe=ping" http://127.0.0.1:8000/probe.php
+```
+
+Expected: HTTP `200` with only `pong` in the body. Run the same command without `-d "probe=ping"` and expect `405`. The different responses distinguish a working PHP handler from a static file served at that URL.
+
+Saved: none.
+

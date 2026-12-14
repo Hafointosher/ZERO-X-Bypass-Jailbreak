@@ -49,3 +49,18 @@ desktop.ini
 
 # 截图验收临时目录
 docs-capture*/
+
+electron/mitm/runtime/
+.tmp-esb/
+.tmp-userdata/
+node_modules/
+pip-*/
+tmpsy5k8if4/
+__pycache__/
+*.pyc
+electron-log.txt
+elog*.txt
+ag-token.txt
+*.orig
+*.zerox-bak
+serial-check-artifacts/

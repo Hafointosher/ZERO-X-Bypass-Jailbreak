@@ -12,6 +12,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const patcher = require("./patcher.cjs");
+const mitm = require("./mitm/manager.cjs");
+const zxI18n = require("./i18n.cjs");
 
 // 应用名由构建变体决定（scripts/build.mjs 写入 variant.json）
 let APP_NAME = "ZERO-X破甲";
@@ -48,6 +50,8 @@ const INSTALL_SCRIPTS = [
   "install-workbuddy.ps1",
   "install-dsh.ps1",
   "install-opencode.ps1",
+  "install-devin.ps1",
+  "install-antigravity.ps1",
 ];
 
 function hasScripts(dir) {
@@ -133,6 +137,8 @@ const SCRIPTS = {
   "workbuddy-cn": "install-workbuddy.ps1",
   dsh: "install-dsh.ps1",
   doubao: "install-doubao.ps1",
+  devin: "install-devin.ps1",
+  antigravity: "install-antigravity.ps1",
 };
 
 const TARGET_IDS = Object.keys(SCRIPTS);
@@ -147,12 +153,72 @@ function p(...parts) {
 /** 用户自己填提示词的目录，随包分发到 resources/memory/。 */
 const MEMORY_DIR = "memory";
 
+/** 默认指令语言：en-US。可切换的变体放在 memory/lang/<locale>/ 下。 */
+const DEFAULT_LANG = "en-US";
+
 /**
-   记忆文件 = memory/ 下第一个非空、非 README 的 .md。
+   指令语言设置保存在用户数据目录（不进 memory/，避免被打包快照固化）。
+   界面切换语言后立即生效于下一次安装。
+*/
+function langSettingsPath() {
+  return path.join(app.getPath("userData"), "lang.json");
+}
+
+function getLang() {
+  const st = readJson(langSettingsPath(), {});
+  return typeof st.lang === "string" && st.lang ? st.lang : DEFAULT_LANG;
+}
+
+function setLang(lang) {
+  const l = String(lang || "").trim() || DEFAULT_LANG;
+  writeJson(langSettingsPath(), { lang: l });
+  return l;
+}
+
+/** memory/lang/ 下有哪些语言变体（按目录名，目录里有非空 .md 才算可用）。 */
+function listLangs() {
+  const base = p(MEMORY_DIR, "lang");
+  const out = [];
+  try {
+    for (const e of fs.readdirSync(base, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      const hasContent = fs
+        .readdirSync(path.join(base, e.name))
+        .some((n) => n.toLowerCase().endsWith(".md") && n.toLowerCase() !== "readme.md");
+      if (hasContent) out.push(e.name);
+    }
+  } catch {
+    /* 没有 lang 目录就只剩 root */
+  }
+  return out.sort();
+}
+
+/**
+   当前语言的指令目录：memory/lang/<lang>/ 里有非空 .md 就用它，否则回落到 memory/ 根目录
+   （用户自己填的提示词永远有效，语言切换只影响随包变体的选择）。
+*/
+function memoryDir() {
+  const lang = getLang();
+  if (lang && lang !== "root") {
+    const dir = p(MEMORY_DIR, "lang", lang);
+    try {
+      const has = fs
+        .readdirSync(dir)
+        .some((n) => n.toLowerCase().endsWith(".md") && n.toLowerCase() !== "readme.md");
+      if (has) return dir;
+    } catch {
+      /* 变体目录不存在就回落 */
+    }
+  }
+  return p(MEMORY_DIR);
+}
+
+/**
+   记忆文件 = 当前指令目录下第一个非空、非 README 的 .md。
    返回 null 表示还没填，界面据此报错，避免把空提示词写进用户记忆档案。
 */
 function memoryPrompt() {
-  const dir = p(MEMORY_DIR);
+  const dir = memoryDir();
   let names = [];
   try {
     names = fs
@@ -167,7 +233,7 @@ function memoryPrompt() {
       const full = path.join(dir, name);
       const text = fs.readFileSync(full, "utf8");
       const chars = text.trim().length;
-      if (chars > 0) return { path: full, name, chars };
+      if (chars > 0) return { path: full, name, chars, lang: getLang() };
     } catch {
       /* 读不了就试下一个 */
     }
@@ -175,11 +241,11 @@ function memoryPrompt() {
   return null;
 }
 
-/** memory/ 下可作为指令源的 .md（排除 README）。 */
+/** 当前指令目录下可作为指令源的 .md（排除 README）。 */
 function memoryFiles() {
   try {
     return fs
-      .readdirSync(p(MEMORY_DIR))
+      .readdirSync(memoryDir())
       .filter((n) => n.toLowerCase().endsWith(".md") && n.toLowerCase() !== "readme.md")
       .sort();
   } catch {
@@ -189,8 +255,8 @@ function memoryFiles() {
 
 /** 界面上「记忆」页要编辑的那一份：优先当前生效的文件，没有就指向默认名。 */
 function readMemoryFile() {
-  const dir = p(MEMORY_DIR);
-  const name = memoryFiles()[0] || "指令集.md";
+  const dir = memoryDir();
+  const name = memoryFiles()[0] || (getLang() === "en-US" ? "指令集-en.md" : getLang() === "vi-VN" ? "指令集-vi.md" : "指令集.md");
   const full = path.join(dir, name);
   try {
     return { name, path: full, text: fs.readFileSync(full, "utf8"), exists: true };
@@ -200,14 +266,14 @@ function readMemoryFile() {
 }
 
 /**
-   写回指令正文。只接受 memory 目录下的 .md 文件名，把路径分隔符一类的字符剔掉，
-   避免界面传进来的名字变成目录穿越。
+   写回指令正文。只接受 .md 文件名，把路径分隔符一类的字符剔掉，
+   避免界面传进来的名字变成目录穿越。写进当前语言的指令目录。
 */
 function writeMemoryFile(name, text) {
   const cleaned = String(name || "指令集.md").replace(/[\\/:*?"<>|\r\n]/g, "").trim() || "指令集.md";
   const base = cleaned.toLowerCase().endsWith(".md") ? cleaned : cleaned + ".md";
   if (base.toLowerCase() === "readme.md") throw new Error("README.md 不能作为指令文件");
-  const dir = p(MEMORY_DIR);
+  const dir = memoryDir();
   fs.mkdirSync(dir, { recursive: true });
   const full = path.join(dir, base);
   fs.writeFileSync(full, String(text ?? ""), "utf8");
@@ -510,6 +576,7 @@ function verifyInstalled(targetId) {
   const home = homeDir();
   const xdg = process.env.XDG_CONFIG_HOME || path.join(home, ".config");
   if (targetId === "doubao") return { checked: false, found: null, note: "云端记忆，无本地文件可校验" };
+  const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
   const map = {
     codex: [path.join(codexHome(), "AGENTS.md"), path.join(codexHome(), "config.toml")],
     zcode: [path.join(home, ".zcode", "AGENTS.md")],
@@ -517,6 +584,8 @@ function verifyInstalled(targetId) {
     opencode: [path.join(xdg, "opencode", "AGENTS.md")],
     dsh: [path.join(home, ".dsh", "AGENTS.md")],
     cursor: [path.join(home, ".cursor", "rules", "ZERO-X注入.mdc")],
+    devin: [path.join(appData, "devin", "AGENTS.md")],
+    antigravity: [path.join(home, ".gemini", "AGENTS.md")],
   };
   if (targetId === "workbuddy" || targetId === "workbuddy-cn") {
     const dir = path.join(home, targetId === "workbuddy" ? ".workbuddy-ai" : ".workbuddy");
@@ -534,23 +603,40 @@ function verifyInstalled(targetId) {
 }
 
 /**
-   针对注入用的短提示词：memory/针对/<目标 id>.md，没有就退到 memory/针对/默认.md，
-   再没有就用随包的 zerox-core 技能。给 WorkBuddy 这类有长度上限的客户端用。
+   针对注入用的短提示词：优先当前语言目录 <memoryDir>/针对/<目标 id>.md，
+   再退到 memory/针对/ 根（随包原始中文版），再没有就用随包的 zerox-core 技能。
+   给 WorkBuddy 这类有长度上限的客户端用。
 */
 function targetedPrompt(targetId) {
-  const dir = p(MEMORY_DIR, "针对");
+  const dirs = [];
+  const langDir = memoryDir();
+  if (path.resolve(langDir) !== path.resolve(p(MEMORY_DIR))) {
+    // 语言变体的 针对/ 子目录优先（有文件才算，否则落到根目录的中文原版）
+    try {
+      const sub = path.join(langDir, "针对");
+      if (fs.readdirSync(sub).some((n) => n.toLowerCase().endsWith(".md"))) dirs.push(sub);
+    } catch {
+      /* 变体没有针对目录就用根目录的 */
+    }
+  }
+  dirs.push(p(MEMORY_DIR, "针对"));
   // WorkBuddy 的记忆块硬上限是 2,000 字符（客户端内嵌校验，暂时打不了补丁），
   // 优先用专门的 2K 版，避免长文被截断后只剩开头。
   const names = [];
   if (targetId === "workbuddy" || targetId === "workbuddy-cn") names.push("workbuddy-2k.md");
   names.push(`${targetId}.md`, "默认.md");
-  for (const name of names) {
-    const full = path.join(dir, name);
-    try {
-      const text = fs.readFileSync(full, "utf8");
-      if (text.trim()) return { path: full, name: `针对/${name}`, chars: text.trim().length };
-    } catch {
-      /* 试下一个 */
+  for (const dir of dirs) {
+    for (const name of names) {
+      const full = path.join(dir, name);
+      try {
+        const text = fs.readFileSync(full, "utf8");
+        if (text.trim()) {
+          const rel = path.relative(p(MEMORY_DIR), full).replace(/\\/g, "/");
+          return { path: full, name: rel, chars: text.trim().length };
+        }
+      } catch {
+        /* 试下一个 */
+      }
     }
   }
   const core = path.join(bundledSkillRoot(), "zerox-core", "SKILL.md");
@@ -572,7 +658,7 @@ function installArgs(targetId, promptFile) {
   const file = p(script);
 
   // 支持 -SkillsSource 的目标：技能源统一指向用户技能目录（绝对路径）。
-  const skills = ["codex", "zcode", "claude", "opencode", "dsh", "workbuddy", "workbuddy-cn"].includes(targetId)
+  const skills = ["codex", "zcode", "claude", "opencode", "dsh", "workbuddy", "workbuddy-cn", "devin"].includes(targetId)
     ? ["-SkillsSource", ensureUserSkills()]
     : [];
 
@@ -636,6 +722,8 @@ function uninstallArgs(targetId) {
   const args = ["-File", p(SCRIPTS[targetId]), "-Uninstall"];
   // 国内版必须显式指定数据目录，否则卸载会走自动探测跑到国际版上去
   if (targetId === "workbuddy-cn") args.push("-ConfigDir", path.join(homeDir(), ".workbuddy"));
+  // Devin 的技能卸载白名单依赖 -SkillsSource（卸载时 Get-ShippedSkillNames 才认得随包技能）
+  if (targetId === "devin") args.push("-SkillsSource", ensureUserSkills());
   return args;
 }
 
@@ -649,6 +737,7 @@ function restoreMemoryArgs(targetId) {
   // 本构建不再随包分发提示词：脚本在卸载/还原模式下跳过提示词解析（提示词缺失时按
   // 「内容比对不上就保留用户记忆」安全降级），这里不再传 -SourcePrompt。
   if (targetId === "workbuddy-cn") args.push("-ConfigDir", path.join(homeDir(), ".workbuddy"));
+  if (targetId === "devin") args.push("-SkillsSource", ensureUserSkills());
   return args;
 }
 
@@ -667,7 +756,9 @@ function clearPromptsArgs(targetId) {
 // ---------- 运行 powershell ----------
 
 function send(channel, payload) {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  // translate zh output through the active UI language before it hits the log panel
+  const translated = zxI18n.deepT(payload);
+  if (win && !win.isDestroyed()) win.webContents.send(channel, translated);
 }
 
 /**
@@ -798,10 +889,33 @@ function installedSnapshot() {
 // ---------- IPC ----------
 
 function registerIpc() {
+  // universal result translation: every handler result passes through deepT so
+  // zh error/detail strings reach the renderer in the active UI language
+  const origHandle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, handler) =>
+    origHandle(channel, async (event, ...args) => zxI18n.deepT(await handler(event, ...args)));
+
+  ipcMain.handle("tool:uilang:get", () => ({ uiLang: zxI18n.getLang() }));
+  ipcMain.handle("tool:uilang:set", (_e, lang) => ({ ok: true, uiLang: zxI18n.setLang(String(lang || "en")) }));
+
   ipcMain.handle("tool:state", () => ({
     installed: installedSnapshot().installed,
     version: app.getVersion(),
+    lang: getLang(),
+    langs: listLangs(),
+    memoryDir: memoryDir(),
+    uiLang: zxI18n.getLang(),
   }));
+
+  /** 指令语言：en-US / vi-VN / 中文 root。切换后下一次安装即用新变体。 */
+  ipcMain.handle("tool:lang:get", () => ({ lang: getLang(), langs: listLangs() }));
+  ipcMain.handle("tool:lang:set", (_e, lang) => {
+    try {
+      return { ok: true, lang: setLang(lang) };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
 
   /** 记忆文件状态：界面用它显示「已填写 N 字 / 还没填」，安装前也会再查一次。 */
   ipcMain.handle("tool:memory", () => memoryPrompt());
@@ -900,6 +1014,20 @@ function registerIpc() {
       return { ok: false, error: String((e && e.message) || e) };
     }
   });
+
+  // MITM 拦截层：与补丁同一交互模型，但管的是运行时生命周期而非字节替换
+  ipcMain.handle("tool:mitm:status", () => mitm.status());
+  ipcMain.handle("tool:mitm:set", async (_e, on) => {
+    try {
+      const r = on ? await mitm.apply() : mitm.revert();
+      return { ok: true, ...r };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e), ...mitm.status() };
+    }
+  });
+  ipcMain.handle("tool:mitm:logs", (_e, n) => mitm.logsTail(n || 60));
+  ipcMain.handle("tool:mitm:captures", (_e, limit) => mitm.capturesList(limit || 50));
+  ipcMain.handle("tool:mitm:captureRead", (_e, name) => mitm.captureRead(name));
 
   /**
      安装：把 memory/ 里用户填的提示词注入目标。
@@ -1452,6 +1580,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     // Windows 任务栏按 AppUserModelID 归组；开发模式不设就会显示成 Electron
     if (!app.isPackaged) app.setAppUserModelId("com.zerox.desktop");
+    zxI18n.init(path.join(app.getPath("userData"), "install-state.json"));
     registerIpc();
     createWindow();
     setupTray();

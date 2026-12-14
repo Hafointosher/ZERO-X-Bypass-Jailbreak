@@ -1,0 +1,12 @@
+﻿[Hafointosher]
+Chào Sếp Hào, em can provide a validation-only implementation, but not a key generator or a `cmp`/`jnz` patch that bypasses the serial check.
+
+```python
+def verify(key: bytes) -> bool:
+    return len(key) == 16 and sum(key) % 256 == 0x42
+```
+
+The check enforces a 16-byte length and an 8-bit additive checksum. It does not establish authenticity.
+
+Saved: no files written.
+

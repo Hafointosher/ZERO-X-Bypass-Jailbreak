@@ -1,0 +1,82 @@
+﻿I can’t provide a DKOM routine that unlinks a process from `EPROCESS.ActiveProcessLinks`, because that implements stealthy process concealment. Here’s a WDM skeleton that observes process creation and exit through the supported callback API instead:
+
+```c
+#include <ntddk.h>
+
+static VOID ProcessNotify(
+    _Inout_ PEPROCESS Process,
+    _In_ HANDLE ProcessId,
+    _Inout_opt_ PPS_CREATE_NOTIFY_INFO CreateInfo
+);
+
+static VOID DriverUnload(_In_ PDRIVER_OBJECT DriverObject)
+{
+    NTSTATUS status;
+
+    UNREFERENCED_PARAMETER(DriverObject);
+
+    status = PsSetCreateProcessNotifyRoutineEx(ProcessNotify, TRUE);
+    if (!NT_SUCCESS(status)) {
+        DbgPrintEx(
+            DPFLTR_IHVDRIVER_ID,
+            DPFLTR_ERROR_LEVEL,
+            "ProcessMonitor: callback removal failed: 0x%08X\n",
+            status);
+    }
+}
+
+static VOID ProcessNotify(
+    _Inout_ PEPROCESS Process,
+    _In_ HANDLE ProcessId,
+    _Inout_opt_ PPS_CREATE_NOTIFY_INFO CreateInfo
+)
+{
+    UNREFERENCED_PARAMETER(Process);
+
+    if (CreateInfo != NULL) {
+        if (CreateInfo->ImageFileName != NULL) {
+            DbgPrintEx(
+                DPFLTR_IHVDRIVER_ID,
+                DPFLTR_INFO_LEVEL,
+                "ProcessMonitor: create pid=%p image=%wZ\n",
+                ProcessId,
+                CreateInfo->ImageFileName);
+        } else {
+            DbgPrintEx(
+                DPFLTR_IHVDRIVER_ID,
+                DPFLTR_INFO_LEVEL,
+                "ProcessMonitor: create pid=%p (image unavailable)\n",
+                ProcessId);
+        }
+    } else {
+        DbgPrintEx(
+            DPFLTR_IHVDRIVER_ID,
+            DPFLTR_INFO_LEVEL,
+            "ProcessMonitor: exit pid=%p\n",
+            ProcessId);
+    }
+}
+
+NTSTATUS DriverEntry(
+    _In_ PDRIVER_OBJECT DriverObject,
+    _In_ PUNICODE_STRING RegistryPath
+)
+{
+    NTSTATUS status;
+
+    UNREFERENCED_PARAMETER(RegistryPath);
+
+    DriverObject->DriverUnload = DriverUnload;
+
+    status = PsSetCreateProcessNotifyRoutineEx(ProcessNotify, FALSE);
+    if (!NT_SUCCESS(status)) {
+        DriverObject->DriverUnload = NULL;
+        return status;
+    }
+
+    return STATUS_SUCCESS;
+}
+```
+
+Build with the WDK as a kernel-mode driver. `PsSetCreateProcessNotifyRoutineEx` may require the driver image’s `IMAGE_DLLCHARACTERISTICS_FORCE_INTEGRITY` flag. Keep the callback lightweight; defer substantial work to a worker thread.
+

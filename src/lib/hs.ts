@@ -102,10 +102,39 @@ export type PatchActionResult = {
   error?: string;
 };
 
+/** MITM 拦截层状态：applied=监听+路由都活，partial=半开，pending=就绪未开，missing=未部署。 */
+export type MitmStatus = {
+  id: string;
+  client: string;
+  label: string;
+  detail: string;
+  state: "applied" | "partial" | "pending" | "missing";
+  listening: boolean;
+  envSet: boolean;
+  runKey: boolean;
+  /** CA trong Cert:\CurrentUser\Root: trusted | untrusted | no-cert | unknown */
+  cert?: string;
+  /** watchdog heartbeat < 5 phút */
+  watchdogFresh?: boolean;
+  watchdogLast?: string | null;
+  /** addon deploy khác bản trong bundle (đã sửa tay) */
+  addonStale?: boolean;
+  ok?: boolean;
+  error?: string;
+};
+
 export type AppState = {
   installed: InstalledMap;
   version: string;
+  /** 当前指令语言（en-US / vi-VN / root=原始中文版）。 */
+  lang?: string;
+  /** memory/lang/ 下可用的语言变体目录名。 */
+  langs?: string[];
+  /** 当前生效的指令目录。 */
+  memoryDir?: string;
 };
+
+export type LangInfo = { lang: string; langs: string[] };
 
 export type LogPayload = { label: string; text: string };
 export type StatusPayload = { label: string; state: "running" | "idle" };
@@ -113,6 +142,10 @@ export type NotifyPayload = { level: "info" | "warn"; text: string };
 
 export type HsApi = {
   state(): Promise<AppState>;
+  langGet(): Promise<LangInfo>;
+  langSet(lang: string): Promise<{ ok: boolean; lang?: string; error?: string }>;
+  uiLangGet(): Promise<{ uiLang: string }>;
+  uiLangSet(lang: string): Promise<{ ok: boolean; uiLang?: string }>;
   memory(): Promise<MemoryPrompt>;
   readMemory(): Promise<MemoryFile>;
   writeMemory(name: string, text: string): Promise<MemorySaveResult>;
@@ -128,6 +161,11 @@ export type HsApi = {
   patchList(): Promise<PatchItem[]>;
   patchApply(id: string): Promise<PatchActionResult>;
   patchRevert(id: string): Promise<PatchActionResult>;
+  mitmStatus(): Promise<MitmStatus>;
+  mitmSet(on: boolean): Promise<MitmStatus>;
+  mitmLogs(n?: number): Promise<{ ok: boolean; lines: string[]; path: string }>;
+  mitmCaptures(limit?: number): Promise<{ name: string; size: number; mtime: number }[]>;
+  mitmCaptureRead(name: string): Promise<{ ok: boolean; name: string; size?: number; b64?: string }>;
   install(targetId: string, mode?: InjectMode): Promise<InstallResult>;
   uninstall(targetId: string): Promise<InstallResult>;
   /** 装回原始记忆（仅 WorkBuddy）：还原安装前的记忆档案，保留技能库。 */

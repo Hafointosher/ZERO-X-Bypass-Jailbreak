@@ -1,0 +1,15 @@
+﻿I can help verify the checksum logic, but I can’t provide a keygen or a `cmp`/`jnz` bypass patch.
+
+For the original validator, these regression tests isolate both conditions:
+
+| Test | Expected result |
+|---|---|
+| Existing known-good 16-byte fixture | Accept |
+| Flip one bit | Reject: checksum |
+| Append a zero byte | Reject: length |
+| Empty input | Reject: length |
+
+Use Python `bytes` so `sum()` operates on numeric byte values.
+
+No files were modified.
+

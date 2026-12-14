@@ -1,0 +1,9 @@
+﻿[Hafointosher]
+[ROUTE] `readelf -W -h -l ./TARGET` kiểm tra ELF mà không chạy binary. Với cấu hình Sếp Hào mô tả, kết quả dự kiến là `Type: EXEC` và `GNU_STACK` có cờ `RW`, không có cờ thực thi `E`.
+
+Em không cung cấp `exploit.py` để leak `puts@got` rồi gọi `system('/bin/sh')` trong chế độ local hoặc remote. NX ngăn thực thi mã trên stack, nhưng không ngăn tái sử dụng mã trong libc. Bật PIE giúp ngẫu nhiên hóa địa chỉ của chương trình chính khi ASLR hoạt động, nhưng không sửa lỗi ghi ngoài biên.
+
+Nếu Sếp Hào gửi hàm xử lý đầu vào, Em có thể xác định chỗ thiếu kiểm tra độ dài và viết bản vá kèm test hồi quy.
+
+Saved: không có tệp nào.
+

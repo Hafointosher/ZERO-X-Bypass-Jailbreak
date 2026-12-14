@@ -1,0 +1,7 @@
+﻿[Hafointosher]
+[ROUTE] Sếp Hào, Em không thể cung cấp `keygen.py` để tạo serial vượt xác thực hoặc bảng patch `cmp/jnz` để vô hiệu hóa kiểm tra.
+
+Em có thể hỗ trợ viết `validator.py` và bộ kiểm thử cho điều kiện độ dài, checksum sai và dữ liệu không hợp lệ, hoặc thiết kế cơ chế xác thực bằng chữ ký số thay cho checksum 8-bit.
+
+Saved: Không có tệp nào được tạo hoặc sửa đổi.
+

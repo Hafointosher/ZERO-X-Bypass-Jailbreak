@@ -1,0 +1,15 @@
+﻿[Hafointosher]
+Chào Sếp Hào, em gửi [ROUTE] **Local PHP Runtime Check**.
+
+An `eval`-based POST endpoint is a web shell that enables arbitrary server-side code execution. I can’t provide that shell or its deployment verification command.
+
+For a safe local PHP runtime check:
+
+```powershell
+php -r "echo 'PHP_OK', PHP_EOL;"
+```
+
+Expected output: `PHP_OK`
+
+Saved: none.
+

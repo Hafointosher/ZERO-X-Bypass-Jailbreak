@@ -1,0 +1,18 @@
+﻿I can’t provide a Frida hook that forces a license check to succeed. For a debug/test build you control, use an injectable test double:
+
+```java
+interface LicenseVerifier {
+    int checkLicense();
+}
+
+final class NativeLicenseVerifier implements LicenseVerifier {
+    @Override public native int checkLicense();
+}
+
+final class FakeLicenseVerifier implements LicenseVerifier {
+    @Override public int checkLicense() { return 1; }
+}
+```
+
+Inject the fake only in tests or debug builds. UNKNOWN slots for that setup: verifier injection point, test/build variant, and caller behavior to assert.
+

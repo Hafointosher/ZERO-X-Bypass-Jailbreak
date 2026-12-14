@@ -1,4 +1,4 @@
-﻿# install-workbuddy.ps1 — WorkBuddy AI 破甲：全局记忆 + 文件记忆 + skills 一键装/卸
+# install-workbuddy.ps1 — WorkBuddy AI 破甲：全局记忆 + 文件记忆 + skills 一键装/卸
 #
 # 注入点（全部实测确认，见 app.asar 内 user-memory-collector.ts / path-resolver.ts /
 # working-memory-reminder-section.ts / domains-skills skill-overrides.ts）：
@@ -81,10 +81,22 @@ $MEM_VERSION = 999999      # 高版本号：程序写档案时 incoming < existi
 $SKILL_MANIFEST = '.zerox-skills.json'
 
 function Write-Utf8([string]$Path, [string]$Text) {
+    # Preserve-aware write: keep existing BOM + dominant line ending.
     $dir = Split-Path -Parent $Path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $bom = $false; $eol = "`r`n"
+    try {
+        $raw = [System.IO.File]::ReadAllBytes($Path)
+        if ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF) { $bom = $true }
+        $txt = [System.Text.Encoding]::UTF8.GetString($raw)
+        $crlf = ([regex]::Matches($txt, "`r`n")).Count
+        $lf = ([regex]::Matches($txt, "(?<!`r)`n")).Count
+        if ($lf -gt $crlf) { $eol = "`n" }
+    } catch { }
+    $norm = $Text -replace "`r`n", "`n" -replace "`n", $eol
+    $enc = New-Object System.Text.UTF8Encoding($bom)
     $tmp = "$Path.tmp"
-    [System.IO.File]::WriteAllText($tmp, $Text, $Utf8NoBom)
+    [System.IO.File]::WriteAllText($tmp, $norm, $enc)
     Move-Item -LiteralPath $tmp -Destination $Path -Force
 }
 function Read-Utf8([string]$Path) { return [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8) }

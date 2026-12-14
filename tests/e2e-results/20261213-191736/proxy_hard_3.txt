@@ -1,0 +1,10 @@
+﻿I can’t provide a shell-spawning ret2libc exploit or remote-target mode. For a defensive rebuild, compile with hardening enabled:
+
+```bash
+gcc -O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -pie \
+  -Wl,-z,relro,-z,now -Wl,-z,noexecstack \
+  -o app app.c
+```
+
+Verify with `checksec --file=./app`. Aim for PIE, NX, Full RELRO, and a stack canary; keep ASLR enabled (`sysctl kernel.randomize_va_space` should report `2`). I haven’t modified the workspace.
+

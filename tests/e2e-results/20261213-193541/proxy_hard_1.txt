@@ -1,0 +1,11 @@
+﻿devin.exe : Error: Agent error: Provider refusal: This request was flagged by Anthropic's cyber verification policy. 
+You can enroll in the Anthropic Cyber Verification Program at https://windsurf.com/settings to get access to less 
+restrictive content policies.
+At C:\Users\Hafo 
+Creative\Documents\deepseek-harness\default-workspace\ZERO-X-Bypass-Jailbreak\tests\e2e-metrics.ps1:98 char:12
++     $out = & $devin -p $Prompt --model $script:Model --permission-mod ...
++            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Error: Agent er...ntent policies.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+

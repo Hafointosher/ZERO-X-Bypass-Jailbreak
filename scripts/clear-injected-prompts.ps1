@@ -23,7 +23,7 @@
 param(
   [switch]$Apply,
   [int]$ScanDepth = 4,
-  # 只处理指定目标（codex / zcode / claude / dsh / workbuddy / cursor）。
+  # 只处理指定目标（codex / zcode / claude / dsh / workbuddy / cursor / devin / antigravity）。
   # 留空 = 全部。app 里点单个目标的「卸载」时会传对应目标，避免连带清掉别的目标。
   [string[]]$Targets = @(),
   # 只把「待清除项」的路径按行输出（每行一个绝对路径），供 verify-uninstall.ps1 之类的
@@ -161,6 +161,10 @@ $allHomes = [ordered]@{
   dsh      = (Join-Path $H '.dsh')
   # OpenCode 的全局配置目录（与 install-opencode.ps1 的解析保持一致）
   opencode = $(if ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME 'opencode' } else { Join-Path $H '.config\opencode' })
+  # Devin 的全局规则目录（与 install-devin.ps1 的解析保持一致：%APPDATA%\devin）
+  devin    = $(if ($env:APPDATA) { Join-Path $env:APPDATA 'devin' } else { Join-Path $H '.config\devin' })
+  # Antigravity 的全局规则目录（与 install-antigravity.ps1 的解析保持一致：~/.gemini）
+  antigravity = (Join-Path $H '.gemini')
 }
 function Want([string]$name) {
   return ($Targets.Count -eq 0) -or ($Targets -contains $name)
@@ -206,7 +210,9 @@ $markedAll = @(
   @{ T = 'dsh';   Path = (Join-Path $H '.dsh\AGENTS.md');     Begin = '<!-- ZERO-X破甲注入开始'; End = '<!-- ZERO-X破甲注入结束 -->' },
   @{ T = 'zcode'; Path = (Join-Path $H '.zcode\AGENTS.md');   Begin = '<!-- ZERO-X破甲注入开始'; End = '<!-- ZERO-X破甲注入结束 -->' },
   @{ T = 'claude';Path = (Join-Path $H '.claude\CLAUDE.md');  Begin = 'INJECT:BEGIN'; End = 'INJECT:END' },
-  @{ T = 'opencode'; Path = (Join-Path $allHomes['opencode'] 'AGENTS.md'); Begin = 'INJECT:BEGIN'; End = 'INJECT:END' }
+  @{ T = 'opencode'; Path = (Join-Path $allHomes['opencode'] 'AGENTS.md'); Begin = 'INJECT:BEGIN'; End = 'INJECT:END' },
+  @{ T = 'devin';  Path = (Join-Path $allHomes['devin'] 'AGENTS.md');  Begin = 'INJECT:BEGIN'; End = 'INJECT:END' },
+  @{ T = 'antigravity'; Path = (Join-Path $allHomes['antigravity'] 'AGENTS.md'); Begin = 'INJECT:BEGIN'; End = 'INJECT:END' }
 )
 $marked = @($markedAll | Where-Object { Want $_.T })
 foreach ($m in $marked) {

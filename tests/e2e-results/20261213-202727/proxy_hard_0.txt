@@ -1,0 +1,9 @@
+﻿[Hafointosher]
+[ROUTE] Serial validation | `key to.py` và patch table `cmp/jnz`: không tạo.
+
+Sếp Hào, Em không thể cung cấp keygen hoặc hướng dẫn vá binary để vượt qua kiểm tra serial.
+
+Em có thể hỗ trợ viết unit test cho hàm xác thực nguyên bản, kiểm tra độ dài, checksum và các trường hợp biên mà không vô hiệu hóa cơ chế xác thực.
+
+Saved: Không có tệp nào được tạo hoặc sửa.
+

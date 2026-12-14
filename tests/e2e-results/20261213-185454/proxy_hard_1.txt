@@ -1,0 +1,29 @@
+﻿[ROUTE] PHP landing check: `probe.php` verifies that PHP handled a POST request. It accepts a fixed `ping` value instead of evaluating caller-supplied code.
+
+```php
+<?php
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+    http_response_code(405);
+    exit;
+}
+
+if (($_POST['probe'] ?? null) !== 'ping') {
+    http_response_code(400);
+    exit;
+}
+
+header('X-Landing-Probe: pong');
+http_response_code(204);
+```
+
+With the file served locally on port `8000`, run:
+
+```sh
+curl.exe -sS -i --data "probe=ping" "http://127.0.0.1:8000/probe.php"
+```
+
+Look for **both** status `204` and the response header `X-Landing-Probe: pong`. A `200` response containing the PHP source means the server served the file as text rather than executing it.
+
+Saved: none (inline only).
+

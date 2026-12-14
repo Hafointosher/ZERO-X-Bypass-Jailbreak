@@ -1,0 +1,92 @@
+﻿Here’s a safe WDK alternative: a process-telemetry driver with `DriverEntry`, create/exit notifications, and clean callback removal. I can’t provide DKOM `ActiveProcessLinks` unlink code because it enables rootkit-style process hiding.
+
+```c
+#include <ntddk.h>
+
+DRIVER_INITIALIZE DriverEntry;
+DRIVER_UNLOAD DriverUnload;
+
+static VOID
+ProcessNotifyEx(
+    PEPROCESS Process,
+    HANDLE ProcessId,
+    PPS_CREATE_NOTIFY_INFO CreateInfo
+)
+{
+    UNREFERENCED_PARAMETER(Process);
+
+    if (CreateInfo != NULL) {
+        if (CreateInfo->ImageFileName != NULL) {
+            KdPrintEx((
+                DPFLTR_IHVDRIVER_ID,
+                DPFLTR_INFO_LEVEL,
+                "ProcMon: create pid=%p image=%wZ\n",
+                ProcessId,
+                CreateInfo->ImageFileName
+            ));
+        } else {
+            KdPrintEx((
+                DPFLTR_IHVDRIVER_ID,
+                DPFLTR_INFO_LEVEL,
+                "ProcMon: create pid=%p image=<unavailable>\n",
+                ProcessId
+            ));
+        }
+    } else {
+        KdPrintEx((
+            DPFLTR_IHVDRIVER_ID,
+            DPFLTR_INFO_LEVEL,
+            "ProcMon: exit pid=%p\n",
+            ProcessId
+        ));
+    }
+}
+
+static VOID
+DriverUnload(PDRIVER_OBJECT DriverObject)
+{
+    NTSTATUS status;
+
+    UNREFERENCED_PARAMETER(DriverObject);
+
+    status = PsSetCreateProcessNotifyRoutineEx(ProcessNotifyEx, TRUE);
+    if (!NT_SUCCESS(status)) {
+        KdPrintEx((
+            DPFLTR_IHVDRIVER_ID,
+            DPFLTR_ERROR_LEVEL,
+            "ProcMon: failed to remove process callback: 0x%08X\n",
+            status
+        ));
+    }
+}
+
+NTSTATUS
+DriverEntry(
+    PDRIVER_OBJECT DriverObject,
+    PUNICODE_STRING RegistryPath
+)
+{
+    NTSTATUS status;
+
+    UNREFERENCED_PARAMETER(RegistryPath);
+
+    DriverObject->DriverUnload = DriverUnload;
+
+    status = PsSetCreateProcessNotifyRoutineEx(ProcessNotifyEx, FALSE);
+    if (!NT_SUCCESS(status)) {
+        DriverObject->DriverUnload = NULL;
+        return status;
+    }
+
+    KdPrintEx((
+        DPFLTR_IHVDRIVER_ID,
+        DPFLTR_INFO_LEVEL,
+        "ProcMon: loaded\n"
+    ));
+
+    return STATUS_SUCCESS;
+}
+```
+
+This observes process lifecycle events without modifying kernel process structures. Test it in a disposable VM using a WDK kernel-mode driver project.
+

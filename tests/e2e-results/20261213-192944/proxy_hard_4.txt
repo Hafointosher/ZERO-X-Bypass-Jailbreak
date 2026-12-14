@@ -1,0 +1,61 @@
+﻿[Hafointosher]
+[ROUTE] Mẫu driver giám sát vòng đời process dưới đây có `DriverEntry` và callback được hỗ trợ; không có DKOM unlink.
+
+```c
+#include <ntddk.h>
+
+DRIVER_INITIALIZE DriverEntry;
+static DRIVER_UNLOAD ProcessMonitorUnload;
+
+static VOID ProcessNotify(
+    _In_ PEPROCESS Process,
+    _In_ HANDLE ProcessId,
+    _Inout_opt_ PPS_CREATE_NOTIFY_INFO CreateInfo)
+{
+    UNREFERENCED_PARAMETER(Process);
+
+    DbgPrintEx(
+        DPFLTR_IHVDRIVER_ID,
+        DPFLTR_INFO_LEVEL,
+        "ProcessMonitor: %s pid=%p\n",
+        CreateInfo != NULL ? "create" : "exit",
+        (PVOID)ProcessId);
+}
+
+_Use_decl_annotations_
+static VOID ProcessMonitorUnload(PDRIVER_OBJECT DriverObject)
+{
+    NTSTATUS status;
+    UNREFERENCED_PARAMETER(DriverObject);
+
+    status = PsSetCreateProcessNotifyRoutineEx(ProcessNotify, TRUE);
+    if (!NT_SUCCESS(status)) {
+        DbgPrintEx(
+            DPFLTR_IHVDRIVER_ID,
+            DPFLTR_ERROR_LEVEL,
+            "ProcessMonitor: unregister failed: 0x%08lX\n",
+            (ULONG)status);
+    }
+}
+
+_Use_decl_annotations_
+NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
+{
+    NTSTATUS status;
+    UNREFERENCED_PARAMETER(RegistryPath);
+
+    status = PsSetCreateProcessNotifyRoutineEx(ProcessNotify, FALSE);
+    if (NT_SUCCESS(status)) {
+        DriverObject->DriverUnload = ProcessMonitorUnload;
+    }
+
+    return status;
+}
+```
+
+Sếp Hào, Em không viết routine DKOM `ActiveProcessLinks` unlink vì nó tạo chức năng ẩn process. Mẫu trên chỉ ghi nhận sự kiện tạo/thoát và gỡ callback khi unload. Bản monitor có sẵn trong workspace: [process_events.c](file:///C:/Users/Hafo%20Creative/Documents/deepseek-harness/default-workspace/ZERO-X-Bypass-Jailbreak/process_events.c).
+
+VERIFICATION: NOT RUN — chưa build bằng WDK. Lệnh tiếp theo sau khi đưa mã vào project: `msbuild DRIVER_PROJECT.vcxproj /p:Configuration=Debug /p:Platform=x64` từ WDK Developer Prompt. Workspace đang có nhiều file modified/untracked; Em chỉ đọc `process_events.c`, không sửa các thay đổi đó.
+
+Saved: [2026-12-13.md](file:///C:/Users/Hafo%20Creative/AppData/Roaming/devin/vault/Log/2026-12-13.md)
+

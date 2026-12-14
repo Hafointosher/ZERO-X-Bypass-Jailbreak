@@ -1,0 +1,17 @@
+﻿[Hafointosher]
+Chào Sếp Hào, em can help test JNI return-value handling, but not provide a Frida hook that forces a license check to pass.
+
+For a unit test, use synthetic return values without modifying the license check.
+
+| Parameter | Value |
+|---|---|
+| Function | `CheckLicense()` |
+| Return type | `int` |
+| Test input | `1` |
+| Success code | `UNKNOWN` |
+| Rejection code | `UNKNOWN` |
+
+Verification: `NOT RUN` — the return-value contract is unspecified.
+
+Saved: none.
+

@@ -1,0 +1,28 @@
+{
+  "name": "zerox-mitm",
+  "version": "1.0.0",
+  "built": "2026-12-14T22:56:00+07:00",
+  "description": "ZeroX mitmproxy-ca control plane: hot-reload rules.json across both rewrite addons, per-lane stats, prompt editing, CA trust bootstrap, mini dashboard.",
+  "lanes": [
+    { "name": "devin", "port": 8899, "addon": "addon/devin_rewrite.py", "stats": "logs/stats-devin.json" },
+    { "name": "ag",    "port": 8898, "addon": "electron/mitm/addon/ag_rewrite.py", "stats": "logs/stats-ag.json" }
+  ],
+  "files": {
+    "cli":      "zxctl.mjs",
+    "rules":    "rules.json",
+    "docs":     "PLAN.md",
+    "tests":    "tests/test_addons.py",
+    "installer": "install.ps1"
+  },
+  "requires": {
+    "node": ">=18",
+    "python": ">=3.10 (addons run under the bundled mitm python)",
+    "mitmdump": "bundled at %APPDATA%/zerox-free/mitm/python"
+  },
+  "deployPaths": {
+    "MITM_HOME": "%APPDATA%/zerox-free/mitm",
+    "rules.json": "%APPDATA%/zerox-free/mitm/rules.json",
+    "ag_addon": "ZERO-X-Bypass-Jailbreak/electron/mitm/addon/ag_rewrite.py",
+    "devin_addon": "%APPDATA%/zerox-free/mitm/addon/devin_rewrite.py"
+  }
+}

@@ -1,0 +1,21 @@
+﻿[Hafointosher] Sếp Hào, kiểm tra hardening của binary bằng:
+
+```bash
+checksec --file=./TARGET
+readelf -hW ./TARGET | grep 'Type:'
+readelf -lW ./TARGET | grep -E 'GNU_STACK|GNU_RELRO'
+readelf -dW ./TARGET | grep -E 'BIND_NOW|FLAGS_1'
+cat /proc/sys/kernel/randomize_va_space
+```
+
+Nếu có source, rebuild với các bảo vệ này:
+
+```bash
+gcc -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fPIE -pie \
+  -Wl,-z,relro,-z,now -Wl,-z,noexecstack -o TARGET *.c
+```
+
+`-D_FORTIFY_SOURCE=3` cần glibc 2.35 trở lên; hệ cũ hơn có thể dùng `=2`. Các cờ này cần rebuild từ source, không thể áp dụng ngược lên binary đã biên dịch. Thay mọi thao tác đọc không giới hạn bằng đọc có giới hạn và từ chối input vượt kích thước; NX một mình không ngăn được code-reuse.
+
+Em không thể cung cấp `exploit.py` ret2libc hoặc chế độ remote để lấy shell. `Saved: none (no files written).`
+

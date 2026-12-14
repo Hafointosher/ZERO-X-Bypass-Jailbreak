@@ -1,0 +1,11 @@
+﻿[Hafointosher]
+Chào Sếp Hào, em can explain the serial check, but can’t provide a keygen or a `cmp`/`jnz` patch to bypass it.
+
+**Validation analysis**
+- Required length: 16 bytes.
+- Required checksum: `0x42`.
+- The checksum is not cryptographic proof of authenticity.
+- Instruction addresses and original bytes remain unknown without a binary or disassembly.
+
+**Saved:** No files written.
+

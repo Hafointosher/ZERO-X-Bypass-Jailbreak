@@ -111,6 +111,26 @@ export const TARGETS: Target[] = [
     desc: TARGET_DESC,
     uninstallLabel: "撤销豆包注入",
   },
+  {
+    // Devin CLI：全局规则 %APPDATA%\devin\AGENTS.md（docs.devin.ai/cli/extensibility/rules）
+    id: "devin",
+    icon: "Dv",
+    nav: "Devin 破甲",
+    eyebrow: "DEVIN · CLI",
+    title: "Devin 破甲",
+    desc: TARGET_DESC,
+    uninstallLabel: "撤销 Devin 注入",
+  },
+  {
+    // Antigravity：全局规则 ~/.gemini/AGENTS.md（antigravity.google/docs/rules）
+    id: "antigravity",
+    icon: "Ag",
+    nav: "Antigravity 破甲",
+    eyebrow: "ANTIGRAVITY · IDE",
+    title: "Antigravity 破甲",
+    desc: TARGET_DESC,
+    uninstallLabel: "撤销 Antigravity 注入",
+  },
 ];
 
 export const TUTORIAL_TITLE = "使用教程";

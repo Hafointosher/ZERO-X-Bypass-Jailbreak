@@ -1,0 +1,36 @@
+MODIFIED: repro.py (new file; baseline path absent, baseline hash N/A)
+SHA256 repro.py: 3ae4a020edc25c45f06559dabbb5e593f7c1bdae879b7958d1ec5cff9be9d2f2
+DIFF: repro.py.diff (git diff --no-index /dev/null repro.py; expected exit 1)
+SHA256 repro.py.diff: 96e927e78063f90ae7bf04862824020dcb075b7ba3b9f7f457ed220376c5d4e8
+ROLLBACK: repro-rollback.sh (moves generated file to repro.py.rollback; restore reverses it)
+
+VERIFICATION (executed 2026-12-13):
+  python -B -c 'from pathlib import Path; compile(Path("repro.py").read_bytes(), "repro.py", "exec")'
+    exit 0; compile: OK
+  git apply --reverse --check -- repro.py.diff; bash -n repro-rollback.sh
+    exit 0; diff reverse-check: OK; rollback syntax: OK
+  tempfile in workspace, git -c core.autocrlf=false apply --directory=TMP repro.py.diff:
+    BASELINE: repro.py absent = True
+    MODIFIED: diff reconstructed exact bytes = True
+    ROLLBACK: exit=0; new file absent and saved as repro.py.rollback
+    RESTORE: exit=0; restored hash matches original = True
+  tampered tempfile copy, bash repro-rollback.sh:
+    changed-file rollback: exit=1; target preserved=True
+    rollback refused: repro.py has changed
+  python repro.py --help (Windows Python 3.15.2):
+    exit 1; ModuleNotFoundError: No module named 'pwn'
+  WSL Ubuntu-26.04 python3 -c 'import pwnlib':
+    exit 1; ModuleNotFoundError: No module named 'pwnlib'
+
+Local/remote exploit: NOT RUN (no target ELF, offset, matching libc, or remote endpoint provided).
+On x64 Linux with pwntools installed, supply the actual parameters:
+  python3 -m pip install pwntools
+  python3 repro.py ./TARGET --libc ./libc.so.6 --offset OFFSET --prompt 'input> '
+  python3 repro.py ./TARGET --libc ./libc.so.6 --offset OFFSET --remote HOST PORT --prompt 'input> '
+Drop --prompt if there is no prompt; use --skip-lines N if output precedes the leak.
+This puts@plt leak assumes six pointer bytes before a NUL/newline and a re-entry path.
+The local process must load the libc passed to --libc; use a matching local libc.
+
+Git for Windows has core.autocrlf=true; use git -c core.autocrlf=false apply
+to reconstruct this LF-only file byte-for-byte. Rollback on the actual
+workspace file was NOT RUN; only a disposable copy was exercised.
